@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.env
+
+# Node
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# Docker
+.docker/
+
+# DB
+postgres_data/
+
+# OS
+.DS_Store
+Thumbs.db
+backend_git_backup/
+node_modules/
+.env
+.env.*
+.next/
+__pycache__/
+*.pyc
