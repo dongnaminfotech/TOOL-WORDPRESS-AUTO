@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from typing import Optional, Dict, List, Union, Literal
 from pydantic import BaseModel, field_validator, model_validator
 from app.db.models import CMSType, AuthMethod, ScheduleType, IntervalUnit

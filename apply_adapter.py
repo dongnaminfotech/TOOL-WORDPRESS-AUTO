@@ -1,4 +1,5 @@
-﻿code = """import os
+﻿# -*- coding: utf-8 -*-
+code = """import os
 import time
 import base64
 import uuid

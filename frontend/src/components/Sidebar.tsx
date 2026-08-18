@@ -8,21 +8,17 @@ import {
   FileText, 
   Settings, 
   Zap,
-  Cpu,
   Globe,
-  ListTodo,
-  Sliders
+  ListTodo
 } from 'lucide-react'
 
 const navigation = [
   { name: 'Bảng Điều Khiển', href: '/', icon: LayoutDashboard },
-  { name: 'Cấu Hình AI Provider', href: '/ai-providers', icon: Cpu },
-  { name: 'Cấu Hình Bài Viết', href: '/article-settings', icon: Sliders },
   { name: 'Tạo Bài Viết AI', href: '/create-content', icon: PlusCircle },
   { name: 'Hàng Chờ & Tiến Độ', href: '/queue', icon: ListTodo },
   { name: 'Danh Sách Bài Viết', href: '/articles', icon: FileText },
   { name: 'Website WordPress', href: '/wordpress-sites', icon: Globe },
-  { name: 'Cài Đặt Hệ Thống', href: '/settings', icon: Settings },
+  { name: 'Cài Đặt', href: '/settings', icon: Settings },
 ]
 
 export default function Sidebar() {

@@ -1,13 +1,26 @@
-# Python
+﻿# Python
 __pycache__/
 *.py[cod]
-*$py.class
+*.class
 venv/
+backend/venv/
 .env
+.env.*
+backend/.env
+
+# Accidental root app artifacts
+/app/
+
+# Storage & Temp
+storage/
+backend/storage/
+*.log
 
 # Node
 node_modules/
+frontend/node_modules/
 .next/
+frontend/.next/
 out/
 build/
 dist/
@@ -22,9 +35,3 @@ postgres_data/
 .DS_Store
 Thumbs.db
 backend_git_backup/
-node_modules/
-.env
-.env.*
-.next/
-__pycache__/
-*.pyc

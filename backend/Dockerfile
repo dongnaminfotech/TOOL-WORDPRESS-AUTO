@@ -1,5 +1,11 @@
 FROM python:3.11-slim
 
+# Cấu hình UTF-8 cho toàn bộ container
+ENV PYTHONUTF8=1 \
+    PYTHONIOENCODING=utf-8 \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y \

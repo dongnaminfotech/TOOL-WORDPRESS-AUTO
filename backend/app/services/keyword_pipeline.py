@@ -1,4 +1,5 @@
-﻿import json
+﻿# -*- coding: utf-8 -*-
+import json
 import re
 import random
 from typing import Optional, Dict, Any, List, Tuple

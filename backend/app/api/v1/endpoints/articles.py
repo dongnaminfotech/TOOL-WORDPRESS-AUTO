@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.db.session import get_session
-from app.db.models import Article, ArticleStatus, ArticleVersion, MediaAsset, JobSourceType
+from app.db.models import Article, ArticleStatus, ArticleVersion, MediaAsset, JobSourceType, Project, WordPressSite
 
 router = APIRouter()
 
@@ -28,6 +28,8 @@ class ArticleRead(BaseModel):
     seo_score: int
     featured_image_id: Optional[int]
     status: ArticleStatus
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
@@ -43,6 +45,7 @@ class ArticleUpdate(BaseModel):
     focus_keyword: Optional[str] = None
     category_name: Optional[str] = None
     status: Optional[ArticleStatus] = None
+    project_id: Optional[int] = None
     change_summary: Optional[str] = None
 
 
@@ -72,6 +75,7 @@ def list_articles(
         query = query.where(Article.project_id == project_id)
     if status:
         query = query.where(Article.status == status)
+    query = query.order_by(Article.id.desc())
     return db.exec(query).all()
 
 
@@ -87,11 +91,15 @@ def get_article(article_id: int, db: Session = Depends(get_session)):
         .where(ArticleVersion.article_id == article_id)
         .order_by(ArticleVersion.version_number.desc())
     ).all()
+    project = db.get(Project, article.project_id) if article.project_id else None
+    wp_site = db.exec(select(WordPressSite).where(WordPressSite.project_id == article.project_id)).first()
 
     return {
         "article": article,
         "featured_image": image,
         "versions": versions,
+        "project": project,
+        "wordpress_site": wp_site,
     }
 
 
@@ -144,12 +152,24 @@ def update_article(
         article.category_name = article_in.category_name
     if article_in.status is not None:
         article.status = article_in.status
+    if article_in.project_id is not None:
+        article.project_id = article_in.project_id
 
     article.updated_at = datetime.utcnow()
     db.add(article)
     db.commit()
     db.refresh(article)
     return article
+
+
+@router.delete("/{article_id}")
+def delete_article(article_id: int, db: Session = Depends(get_session)):
+    article = db.get(Article, article_id)
+    if not article:
+        raise HTTPException(status_code=404, detail="Article not found")
+    db.delete(article)
+    db.commit()
+    return {"message": "Article deleted successfully", "id": article_id}
 
 
 @router.get("/{article_id}/export-json")

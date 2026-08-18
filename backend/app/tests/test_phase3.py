@@ -1,4 +1,5 @@
-﻿import unittest
+﻿# -*- coding: utf-8 -*-
+import unittest
 import uuid
 from unittest.mock import patch, MagicMock
 from sqlmodel import SQLModel, create_engine, Session

@@ -4,6 +4,6 @@
   "scripts": {
     "build:frontend": "cd frontend && npm install && npm run build",
     "dev:frontend": "cd frontend && npm run dev",
-    "dev:backend": "cd backend && .\\venv\\Scripts\\activate && python -m uvicorn app.main:app --reload"
+    "dev:backend": "cd backend && set \"PYTHONUTF8=1\" && set \"PYTHONIOENCODING=utf-8\" && .\\venv\\Scripts\\activate && python -m uvicorn app.main:app --reload"
   }
 }

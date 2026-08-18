@@ -29,6 +29,11 @@ services:
     restart: always
     env_file:
       - .env
+    environment:
+      - PYTHONUTF8=1
+      - PYTHONIOENCODING=utf-8
+      - LANG=C.UTF-8
+      - LC_ALL=C.UTF-8
     depends_on:
       - db
       - redis
@@ -46,6 +51,11 @@ services:
     command: celery -A app.worker.celery_app worker --loglevel=info
     env_file:
       - .env
+    environment:
+      - PYTHONUTF8=1
+      - PYTHONIOENCODING=utf-8
+      - LANG=C.UTF-8
+      - LC_ALL=C.UTF-8
     depends_on:
       - db
       - redis
