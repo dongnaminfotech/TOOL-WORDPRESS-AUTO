@@ -1,4 +1,5 @@
-﻿import unittest
+﻿# -*- coding: utf-8 -*-
+import unittest
 import uuid
 from datetime import datetime
 from unittest.mock import patch, MagicMock
@@ -97,3 +98,4 @@ class TestPhase5WordPressIntegration(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

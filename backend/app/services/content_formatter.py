@@ -1,4 +1,5 @@
-﻿import re
+﻿# -*- coding: utf-8 -*-
+import re
 from bs4 import BeautifulSoup
 from typing import Optional
 
@@ -40,3 +41,4 @@ class ContentFormatter:
     @staticmethod
     def format(html_content: str, schema_json: str = None, cta_template: str = None) -> str:
         return clean_and_format_article_html(html_content)
+

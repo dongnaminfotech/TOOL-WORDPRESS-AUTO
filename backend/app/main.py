@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 import os
 from pathlib import Path
 from fastapi import FastAPI
@@ -35,3 +36,4 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 @app.get("/")
 def root():
     return {"message": "Welcome to the AI Auto-Blogging Engine API"}
+

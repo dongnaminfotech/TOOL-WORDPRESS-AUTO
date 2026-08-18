@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 from sqlmodel import SQLModel, Field, Relationship, Column, JSON, Text
@@ -485,3 +486,4 @@ class Category(SQLModel, table=True):
     remote_id: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
     project: Project = Relationship(back_populates="categories")
+

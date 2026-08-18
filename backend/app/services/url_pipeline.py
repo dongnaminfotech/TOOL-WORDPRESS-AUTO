@@ -1,4 +1,5 @@
-﻿import json
+﻿# -*- coding: utf-8 -*-
+import json
 import re
 from typing import Optional, Dict, Any
 from sqlmodel import Session
@@ -184,3 +185,4 @@ def run_url_job_pipeline(db: Session, job_id: int, provider_id: int) -> Article:
     )
 
     return article
+

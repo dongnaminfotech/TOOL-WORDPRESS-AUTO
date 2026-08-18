@@ -1,4 +1,5 @@
-﻿import unittest
+﻿# -*- coding: utf-8 -*-
+import unittest
 from app.db.models import JobStatus, JobSourceType, ArticleStatus, PublishMode
 from app.core.state_machine import validate_transition, InvalidStateTransitionError
 
@@ -23,3 +24,4 @@ class TestPhase1StateMachine(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

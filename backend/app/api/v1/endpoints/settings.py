@@ -1,4 +1,5 @@
-﻿from typing import Optional, Dict, Any, List
+﻿# -*- coding: utf-8 -*-
+from typing import Optional, Dict, Any, List
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -52,3 +53,4 @@ def save_article_config(config_in: ArticleConfigSchema, db: Session = Depends(ge
     db.commit()
     db.refresh(item)
     return config_in
+

@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 import re
 from typing import Dict, List, Any
 from bs4 import BeautifulSoup
@@ -72,3 +73,4 @@ class SEOValidator:
         report["score"] = min(report["score"], 100)
         
         return report
+

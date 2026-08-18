@@ -1,4 +1,5 @@
-﻿from typing import List, Optional
+﻿# -*- coding: utf-8 -*-
+from typing import List, Optional
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
@@ -15,7 +16,7 @@ router = APIRouter()
 class AIProviderCreate(BaseModel):
     name: str = "Remote AI Provider"
     base_url: str = "https://r7l9nre.abc-tunnel.us/v1"
-    api_key: str
+    api_key: str = "sk-7c84234cff1b0c51-br7v7t-0c3d429e"
     primary_text_model: str = "cx/gpt-5.5"
     fallback_text_model: str = "ag/gemini-3.6-flash-high"
     image_model: str = "cx/gpt-5.5-image"

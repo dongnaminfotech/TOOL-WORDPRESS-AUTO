@@ -1,4 +1,5 @@
-﻿from typing import Set, Dict
+﻿# -*- coding: utf-8 -*-
+from typing import Set, Dict
 from app.db.models import JobStatus
 
 ALLOWED_TRANSITIONS: Dict[JobStatus, Set[JobStatus]] = {
@@ -77,3 +78,4 @@ def validate_transition(current_status: JobStatus, target_status: JobStatus) -> 
             f"Invalid transition from state '{current_status.value}' to '{target_status.value}'"
         )
     return True
+

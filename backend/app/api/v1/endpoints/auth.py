@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from fastapi import APIRouter
 
 router = APIRouter()
@@ -5,3 +6,4 @@ router = APIRouter()
 @router.post("/login")
 def login():
     return {"message": "Login endpoint"}
+

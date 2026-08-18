@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useState, useEffect } from 'react'
 
@@ -21,13 +21,16 @@ const getBackendHost = () => {
 export default function AIProvidersTab() {
   const [providerId, setProviderId] = useState<number | null>(null)
   const [baseUrl, setBaseUrl] = useState('https://r7l9nre.abc-tunnel.us/v1')
-  const [apiKey, setApiKey] = useState('sk-7c84234cff1b0c51-hycper-c1906e36')
+  const [apiKey, setApiKey] = useState('sk-7c84234cff1b0c51-br7v7t-0c3d429e')
   const [primaryModel, setPrimaryModel] = useState('cx/gpt-5.5')
   const [fallbackModel, setFallbackModel] = useState('ag/gemini-3.6-flash-high')
   const [imageModel, setImageModel] = useState('cx/gpt-5.5-image')
   
   const [fetchedTextModels, setFetchedTextModels] = useState<string[]>([])
-  const [fetchedImageModels, setFetchedImageModels] = useState<string[]>(['cx/gpt-5.5-image'])
+  const [fetchedImageModels, setFetchedImageModels] = useState<string[]>([
+    'cx/gpt-5.5-image',
+    'ag/gemini-3.1-flash-image',
+  ])
   const [isFetchingModels, setIsFetchingModels] = useState(false)
 
   const [statusMsg, setStatusMsg] = useState('')
@@ -49,13 +52,17 @@ export default function AIProvidersTab() {
         if (data.length > 0) {
           const current = data[0]
           setProviderId(current.id)
-          setBaseUrl(current.base_url)
-          setPrimaryModel(current.primary_text_model)
-          setFallbackModel(current.fallback_text_model)
+          setBaseUrl(current.base_url || 'https://r7l9nre.abc-tunnel.us/v1')
+          setPrimaryModel(current.primary_text_model || 'cx/gpt-5.5')
+          setFallbackModel(current.fallback_text_model || 'ag/gemini-3.6-flash-high')
           setImageModel(current.image_model || 'cx/gpt-5.5-image')
           setTestConnStatus(current.status_test_connection)
           setTestTextStatus(current.status_test_text)
           setTestImageStatus(current.status_test_image)
+          
+          if (current.image_model && !fetchedImageModels.includes(current.image_model)) {
+            setFetchedImageModels((prev) => Array.from(new Set([...prev, current.image_model])))
+          }
         }
       }
     } catch (err) {
@@ -113,10 +120,11 @@ export default function AIProvidersTab() {
         if (data.text_models && data.text_models.length > 0) {
           setFetchedTextModels(data.text_models)
         }
-        if (data.image_models && data.image_models.length > 0) {
-          setFetchedImageModels(data.image_models)
-        }
-        setStatusMsg(`Đã phân loại thành công ${data.text_models?.length || 0} Text models và ${data.image_models?.length || 0} Image models! Các model không hỗ trợ đã tự động được ẩn.`)
+        const combinedImageModels = Array.from(
+          new Set(['cx/gpt-5.5-image', 'ag/gemini-3.1-flash-image', ...(data.image_models || [])])
+        )
+        setFetchedImageModels(combinedImageModels)
+        setStatusMsg(`Đã phân loại thành công ${data.text_models?.length || 0} Text models và ${combinedImageModels.length} Image models!`)
       } else {
         const errDetail = data.message || data.detail || 'Không lấy được danh sách models'
         setStatusMsg(`Lỗi tải models: ${errDetail}`)
@@ -131,33 +139,42 @@ export default function AIProvidersTab() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
     setStatusMsg('Đang lưu cấu hình AI Provider...')
+
+    const payload: any = {
+      name: 'Remote OpenAI Compatible Provider',
+      base_url: baseUrl,
+      primary_text_model: primaryModel,
+      fallback_text_model: fallbackModel,
+      image_model: imageModel,
+      is_active: true,
+      is_default: true,
+    }
+
+    if (apiKey && apiKey.trim().length > 0) {
+      payload.api_key = apiKey
+    }
+
     try {
       const API_BASE = getApiBase()
-      const url = providerId 
-        ? `${API_BASE}/ai-providers/${providerId}`
-        : `${API_BASE}/ai-providers/`
-      
-      const method = providerId ? 'PUT' : 'POST'
-
-      const res = await fetch(url, {
-        method: method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: 'Remote OpenAI Compatible Provider',
-          base_url: baseUrl,
-          api_key: apiKey,
-          primary_text_model: primaryModel,
-          fallback_text_model: fallbackModel,
-          image_model: imageModel,
-          is_active: true,
-          is_default: true,
-        }),
-      })
+      let res
+      if (providerId) {
+        res = await fetch(`${API_BASE}/ai-providers/${providerId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+      } else {
+        res = await fetch(`${API_BASE}/ai-providers/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, api_key: apiKey }),
+        })
+      }
 
       if (res.ok) {
         const data = await res.json()
         setProviderId(data.id)
-        setStatusMsg('Đã lưu cấu hình AI Provider thành công! Hãy kiểm tra 3 nút Test phía dưới.')
+        setStatusMsg('Đã lưu cấu hình AI Provider thành công!')
       } else {
         const err = await res.json()
         setStatusMsg(`Lỗi: ${err.detail || 'Không thể lưu cấu hình'}`)
@@ -174,7 +191,7 @@ export default function AIProvidersTab() {
     }
     setTestingType('connection')
     setTestImageUrl(null)
-    setTestResultMsg('Đang kiểm tra kết nối HTTP tới Remote API Base URL...')
+    setTestResultMsg('Đang kiểm tra kết nối API...')
     try {
       const API_BASE = getApiBase()
       const res = await fetch(`${API_BASE}/ai-providers/${providerId}/test-connection`, {
@@ -226,7 +243,7 @@ export default function AIProvidersTab() {
     }
     setTestingType('image')
     setTestImageUrl(null)
-    setTestResultMsg('Đang gọi API sinh ảnh AI (b64_json) với payload chuẩn và decode lưu file local storage...')
+    setTestResultMsg(`Đang gọi API sinh ảnh AI với model [${imageModel}]...`)
     try {
       const API_BASE = getApiBase()
       const res = await fetch(`${API_BASE}/ai-providers/${providerId}/test-image`, {
@@ -239,7 +256,7 @@ export default function AIProvidersTab() {
         const fullImgUrl = `${HOST}/${data.file_path}`
         setTestImageUrl(fullImgUrl)
         setTestImageAssetId(data.asset_id)
-        setTestResultMsg('Sinh Ảnh AI Thành Công! Ảnh đã được decode và hiển thị trực tiếp bên dưới.')
+        setTestResultMsg(`Sinh Ảnh AI Thành Công với model [${imageModel}]! Ảnh đã được lưu và hiển thị bên dưới.`)
       } else {
         setTestResultMsg(`Sinh Ảnh Thất Bại: ${data.error}`)
       }
@@ -272,7 +289,7 @@ export default function AIProvidersTab() {
             type="password"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            placeholder="sk-7c84234cff1b0c51-hycper-c1906e36"
+            placeholder="sk-7c84234cff1b0c51-br7v7t-0c3d429e"
             className="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 font-mono text-sm"
           />
         </div>
@@ -281,7 +298,7 @@ export default function AIProvidersTab() {
         <div className="flex items-center justify-between p-4 bg-slate-50 border rounded-xl">
           <div>
             <span className="font-bold text-sm text-slate-800">Quét & Lọc Models Tự Động Theo Tính Năng</span>
-            <p className="text-xs text-slate-500">Tự động phân loại Text models và Image models; tự động ẩn các model không tương thích.</p>
+            <p className="text-xs text-slate-500">Tự động phân loại Text models và Image models; hỗ trợ cx/gpt-5.5-image và ag/gemini-3.1-flash-image.</p>
           </div>
           <button
             type="button"
@@ -346,12 +363,13 @@ export default function AIProvidersTab() {
             <select
               value={imageModel}
               onChange={(e) => setImageModel(e.target.value)}
-              className="w-full px-4 py-3 border border-slate-300 rounded-xl font-mono text-sm bg-indigo-50/30"
+              className="w-full px-4 py-3 border border-indigo-300 rounded-xl font-mono text-sm bg-indigo-50/40 font-bold text-indigo-900 focus:ring-2 focus:ring-indigo-500"
             >
               {fetchedImageModels.map((m) => (
                 <option key={m} value={m}>{m}</option>
               ))}
             </select>
+            <p className="text-[11px] text-slate-500 mt-1">Hỗ trợ: ag/gemini-3.1-flash-image hoặc cx/gpt-5.5-image</p>
           </div>
         </div>
 
@@ -426,7 +444,7 @@ export default function AIProvidersTab() {
                   {testImageStatus === true ? 'Thành Công' : testImageStatus === false ? 'Thất Bại' : 'Chưa Test'}
                 </span>
               </div>
-              <p className="text-xs text-slate-500">Gọi API sinh ảnh (b64_json), decode base64 và lưu file vào ổ đĩa local storage.</p>
+              <p className="text-xs text-slate-500">Gọi API sinh ảnh với model [{imageModel}] và lưu file vào ổ đĩa local storage.</p>
             </div>
             <button
               onClick={runTestImage}

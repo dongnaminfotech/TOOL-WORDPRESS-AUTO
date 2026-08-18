@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 import unittest
 import base64
 import os
@@ -81,3 +82,4 @@ class TestPhase2AIAdapter(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

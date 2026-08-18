@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 import feedparser
 from typing import List, Dict
 import hashlib
@@ -19,3 +20,4 @@ def parse_feed(url: str) -> List[Dict]:
             "hash": content_hash
         })
     return entries
+

@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from cryptography.fernet import Fernet
 from app.core.config import settings
 
@@ -19,3 +20,4 @@ def decrypt_data(encrypted_data: str) -> str:
     except Exception:
         # If decryption fails, return the original data (useful for transition)
         return encrypted_data
+

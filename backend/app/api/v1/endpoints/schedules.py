@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 from app.db.session import get_session
@@ -68,3 +69,4 @@ def trigger_schedule(schedule_id: int, session: Session = Depends(get_session)):
     # Trigger the task manually
     process_schedule_task.delay(schedule.id)
     return {"message": "Schedule triggered successfully"}
+

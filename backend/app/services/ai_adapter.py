@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 import os
 import time
 import base64
@@ -24,11 +24,11 @@ class AIServiceError(Exception):
 
 def clean_json_response(raw_text: str) -> str:
     text = raw_text.strip()
-    if text.startswith("```json"):
+    if text.startswith("`json"):
         text = text[7:]
-    elif text.startswith("```"):
+    elif text.startswith("`"):
         text = text[3:]
-    if text.endswith("```"):
+    if text.endswith("`"):
         text = text[:-3]
     return text.strip()
 
@@ -55,7 +55,7 @@ class AIAdapter:
         url = f"{self.base_url}/models"
         start = time.time()
         try:
-            with httpx.Client(timeout=10.0) as client:
+            with httpx.Client(timeout=15.0) as client:
                 resp = client.get(url, headers=self._get_headers(accept_json_only=True))
                 latency = int((time.time() - start) * 1000)
                 if resp.status_code in (200, 401, 403):
@@ -66,8 +66,9 @@ class AIAdapter:
 
     def fetch_models(self) -> Tuple[bool, List[str], List[str], str]:
         url = f"{self.base_url}/models"
+        default_image_models = ["cx/gpt-5.5-image", "ag/gemini-3.1-flash-image"]
         try:
-            with httpx.Client(timeout=10.0) as client:
+            with httpx.Client(timeout=15.0) as client:
                 resp = client.get(url, headers=self._get_headers(accept_json_only=True))
                 if resp.status_code == 200:
                     data = resp.json()
@@ -86,9 +87,12 @@ class AIAdapter:
                         caps = item.get("capabilities", {})
                         is_img = (
                             caps.get("imageOutput") is True
+                            or "-image" in model_id.lower()
                             or "image" in model_id.lower()
                             or "dall-e" in model_id.lower()
                             or "flux" in model_id.lower()
+                            or "sdxl" in model_id.lower()
+                            or model_id in default_image_models
                         )
 
                         if is_img:
@@ -98,9 +102,11 @@ class AIAdapter:
                             if model_id not in text_models:
                                 text_models.append(model_id)
 
-                    default_img_model = "cx/gpt-5.5-image"
-                    if default_img_model not in image_models:
-                        image_models.insert(0, default_img_model)
+                    for dim in default_image_models:
+                        if dim not in image_models:
+                            image_models.insert(0, dim)
+                        if dim in text_models:
+                            text_models.remove(dim)
 
                     return (
                         True,
@@ -108,9 +114,9 @@ class AIAdapter:
                         image_models,
                         f"Đã phân loại thành công {len(text_models)} text models và {len(image_models)} image models",
                     )
-                return False, [], ["cx/gpt-5.5-image"], f"Lỗi HTTP {resp.status_code}: {resp.text[:100]}"
+                return False, [], default_image_models, f"Lỗi HTTP {resp.status_code}: {resp.text[:100]}"
         except Exception as e:
-            return False, [], ["cx/gpt-5.5-image"], f"Lỗi kết nối: {str(e)}"
+            return False, [], default_image_models, f"Lỗi kết nối: {str(e)}"
 
     def suggest_keyword_topics(self, keyword: str, language: str = "vi", count: int = 10) -> List[Dict[str, Any]]:
         prompt = f'''
@@ -218,17 +224,26 @@ class AIAdapter:
         completion_tokens = 0
 
         try:
-            with httpx.Client(timeout=120.0) as client:
+            with httpx.Client(timeout=180.0) as client:
                 response = client.post(url, json=payload, headers=self._get_headers(accept_json_only=True))
                 if response.status_code != 200:
-                    error_msg = f"HTTP {response.status_code}: {response.text[:200]}"
-                    raise AIServiceError(error_msg)
+                    try:
+                        err_data = response.json()
+                        error_msg = err_data.get("error", {}).get("message") or str(err_data)
+                    except Exception:
+                        error_msg = response.text[:200]
+                    raise AIServiceError(f"HTTP {response.status_code}: {error_msg}")
 
                 if isinstance(response.text, str) and response.text.strip():
                     raw_text = response.text.strip()
                     if raw_text.startswith("data:"):
                         raw_text = raw_text[5:].strip()
-                    data = json.loads(raw_text)
+                    if raw_text.endswith("[DONE]"):
+                        raw_text = raw_text[:-6].strip()
+                    try:
+                        data = json.loads(raw_text)
+                    except Exception:
+                        data = response.json()
                 else:
                     data = response.json()
 
@@ -269,19 +284,22 @@ class AIAdapter:
         max_dimension: int = 1024,
         width: int = 1024,
         height: int = 1024,
+        quality: str = "auto",
+        background: str = "auto",
+        image_detail: str = "high",
+        output_format: str = "png",
     ) -> MediaAsset:
-        selected_model = model or self.provider.image_model
+        selected_model = model or self.provider.image_model or "cx/gpt-5.5-image"
         url = f"{self.base_url}/images/generations"
         payload = {
             "model": selected_model,
             "prompt": prompt,
             "n": 1,
-            "size": size,
-            "quality": "auto",
-            "background": "auto",
-            "image_detail": "high",
-            "output_format": "png",
-            "aspect_ratio": aspect_ratio,
+            "size": size or "auto",
+            "quality": quality or "auto",
+            "background": background or "auto",
+            "image_detail": image_detail or "high",
+            "output_format": output_format or "png",
         }
 
         start_time = time.time()
@@ -292,8 +310,12 @@ class AIAdapter:
             with httpx.Client(timeout=180.0) as client:
                 resp = client.post(url, json=payload, headers=self._get_headers(accept_json_only=True))
                 if resp.status_code != 200:
-                    error_msg = f"Image API HTTP {resp.status_code}: {resp.text[:200]}"
-                    raise AIServiceError(error_msg)
+                    try:
+                        err_data = resp.json()
+                        error_msg = err_data.get("error", {}).get("message") or str(err_data)
+                    except Exception:
+                        error_msg = resp.text[:300]
+                    raise AIServiceError(f"Image API HTTP {resp.status_code}: {error_msg}")
 
                 if isinstance(resp.text, str) and resp.text.strip():
                     raw_text = resp.text.strip()
@@ -313,20 +335,26 @@ class AIAdapter:
                     error_msg = "No image data returned from AI Image Provider"
                     raise AIServiceError(error_msg)
 
-                b64_str = items[0].get("b64_json")
-                if not b64_str:
-                    image_url = items[0].get("url")
-                    if image_url:
-                        img_resp = client.get(image_url)
-                        raw_img_bytes = img_resp.content
-                    else:
-                        error_msg = "Neither b64_json nor url present in image response"
-                        raise AIServiceError(error_msg)
-                else:
+                item = items[0]
+                b64_str = item.get("b64_json")
+                if b64_str:
+                    if "," in b64_str:
+                        b64_str = b64_str.split(",", 1)[1]
                     raw_img_bytes = base64.b64decode(b64_str)
+                elif item.get("url"):
+                    image_url = item["url"]
+                    img_resp = client.get(image_url, timeout=60.0)
+                    if img_resp.status_code != 200:
+                        raise AIServiceError(f"Failed to download image from URL: HTTP {img_resp.status_code}")
+                    raw_img_bytes = img_resp.content
+                else:
+                    error_msg = "Neither b64_json nor url present in image response"
+                    raise AIServiceError(error_msg)
 
                 try:
-                    img = Image.open(io.BytesIO(raw_img_bytes)).convert("RGB")
+                    img = Image.open(io.BytesIO(raw_img_bytes))
+                    if img.mode in ("RGBA", "P"):
+                        img = img.convert("RGB")
                     w, h = img.size
                     target_dim = max(width, height) if (width and height and width != 1024) else max_dimension
                     
@@ -341,11 +369,11 @@ class AIAdapter:
                         w, h = new_w, new_h
 
                     buf = io.BytesIO()
-                    img.save(buf, format="JPEG", quality=82, optimize=True)
+                    img.save(buf, format="JPEG", quality=85, optimize=True)
                     
-                    if buf.tell() > 200 * 1024:
+                    if buf.tell() > 250 * 1024:
                         buf = io.BytesIO()
-                        img.save(buf, format="JPEG", quality=72, optimize=True)
+                        img.save(buf, format="JPEG", quality=75, optimize=True)
 
                     compressed_bytes = buf.getvalue()
                     mime_type = "image/jpeg"
@@ -372,7 +400,7 @@ class AIAdapter:
                     file_size=len(compressed_bytes),
                     width=w,
                     height=h,
-                    alt_text=prompt[:100],
+                    alt_text=prompt[:150],
                     prompt_used=prompt,
                     provider_id=self.provider.id,
                 )

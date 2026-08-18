@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 from app.db.session import get_session
@@ -30,3 +31,4 @@ def get_sources(project_id: int, session: Session = Depends(get_session)):
     statement = select(Source).where(Source.project_id == project_id)
     sources = session.exec(statement).all()
     return sources
+

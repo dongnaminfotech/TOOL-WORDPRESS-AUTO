@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from app.worker.celery_app import celery_app
 from app.services.rss import parse_feed
 from app.services.extractor import extract_content
@@ -197,3 +198,4 @@ def publish_post_task(post_id: int):
             return f"Error publishing post {post_id}: {str(e)}"
             
     return f"Successfully published post {post_id}"
+

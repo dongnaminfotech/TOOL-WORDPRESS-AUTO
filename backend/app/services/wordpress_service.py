@@ -1,4 +1,5 @@
-﻿import base64
+﻿# -*- coding: utf-8 -*-
+import base64
 import re
 import os
 from pathlib import Path
@@ -246,3 +247,4 @@ class WordPressService:
                     )
         except Exception as e:
             raise WordPressServiceError(f"Failed publishing to WordPress: {str(e)}")
+

@@ -1,4 +1,5 @@
-﻿import re
+﻿# -*- coding: utf-8 -*-
+import re
 import socket
 from urllib.parse import urlparse
 import httpx
@@ -76,3 +77,4 @@ def scrape_url_content(url: str) -> dict:
             }
     except Exception as e:
         raise SafeScraperError(f"Failed to scrape URL: {str(e)}")
+

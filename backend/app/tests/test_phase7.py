@@ -1,4 +1,5 @@
-﻿import unittest
+﻿# -*- coding: utf-8 -*-
+import unittest
 import uuid
 from sqlmodel import SQLModel, create_engine, Session, select
 
@@ -93,3 +94,4 @@ class TestPhase7EditorAndExport(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

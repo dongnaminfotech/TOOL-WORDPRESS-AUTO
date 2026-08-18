@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from celery import Celery
 from app.core.config import settings
 
@@ -16,3 +17,4 @@ celery_app.conf.update(
     timezone="UTC",
     enable_utc=True,
 )
+

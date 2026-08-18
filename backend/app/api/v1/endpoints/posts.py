@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 from app.db.session import get_session
@@ -25,3 +26,4 @@ def get_posts(project_id: Optional[int] = None, session: Session = Depends(get_s
         statement = select(Post)
     posts = session.exec(statement).all()
     return posts
+
