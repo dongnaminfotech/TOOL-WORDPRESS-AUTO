@@ -46,6 +46,7 @@ interface BloggerSite {
   default_labels?: string
   is_active: boolean
   is_verified: boolean
+  has_oauth?: boolean
   last_synced_at?: string
   created_at?: string
 }
@@ -84,6 +85,8 @@ export default function SitesManagementPage() {
   const [apiKey, setApiKey] = useState('')
   const [credentialsJson, setCredentialsJson] = useState('')
   const [defaultLabels, setDefaultLabels] = useState('')
+  const [authCode, setAuthCode] = useState('')
+  const [isExchangingCode, setIsExchangingCode] = useState(false)
 
   const fetchAllSites = async () => {
     setIsLoading(true)
@@ -273,6 +276,65 @@ export default function SitesManagementPage() {
       setStatusMsg({ text: `Lỗi kết nối: ${err.message}`, type: 'error' })
     } finally {
       setTestingId(null)
+    }
+  }
+
+  const handleAuthorizeGoogle = async (siteId?: number) => {
+    const targetId = siteId || editingSiteId
+    if (!targetId) {
+      setStatusMsg({ text: 'Vui lòng bấm Lưu Cấu Hình trước khi lấy link ủy quyền OAuth 2.0!', type: 'error' })
+      return
+    }
+
+    try {
+      const API_BASE = getApiBase()
+      const res = await fetch(`${API_BASE}/blogger-sites/${targetId}/auth-url`)
+      const data = await res.json()
+      if (res.ok && data.auth_url) {
+        window.open(data.auth_url, '_blank')
+        setStatusMsg({
+          text: 'Đã mở trang đăng nhập Google trong tab mới. Hãy cấp quyền cho Blogger, sau đó hệ thống sẽ tự động cập nhật token!',
+          type: 'info',
+        })
+      } else {
+        setStatusMsg({ text: `Lỗi tạo link ủy quyền: ${data.detail || data.error}`, type: 'error' })
+      }
+    } catch (err: any) {
+      setStatusMsg({ text: `Lỗi kết nối: ${err.message}`, type: 'error' })
+    }
+  }
+
+  const handleExchangeCode = async (siteId?: number) => {
+    const targetId = siteId || editingSiteId
+    if (!targetId) {
+      setStatusMsg({ text: 'Vui lòng lưu cấu hình Blogger trước!', type: 'error' })
+      return
+    }
+    if (!authCode.trim()) {
+      setStatusMsg({ text: 'Vui lòng nhập mã Authorization Code từ Google!', type: 'error' })
+      return
+    }
+
+    setIsExchangingCode(true)
+    try {
+      const API_BASE = getApiBase()
+      const res = await fetch(`${API_BASE}/blogger-sites/${targetId}/exchange-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: authCode.trim() }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        setStatusMsg({ text: '🎉 Đã lấy và lưu OAuth 2.0 Token thành công! Bạn đã có quyền đăng bài lên Blogger.', type: 'success' })
+        setAuthCode('')
+        fetchAllSites()
+      } else {
+        setStatusMsg({ text: `Lỗi từ Google: ${data.error}`, type: 'error' })
+      }
+    } catch (err: any) {
+      setStatusMsg({ text: `Lỗi kết nối: ${err.message}`, type: 'error' })
+    } finally {
+      setIsExchangingCode(false)
     }
   }
 
@@ -566,8 +628,80 @@ export default function SitesManagementPage() {
                 </div>
               </div>
 
-              {authMode === 'api_key' ? (
-                <div>
+              {authMode === 'oauth2_token' && (
+                <div className="p-6 bg-amber-50/40 border border-amber-200 rounded-3xl space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-amber-900 text-sm">Cấu Hình Google OAuth 2.0 (Toàn Quyền Đăng Bài)</span>
+                    {isEditing && (
+                      <button
+                        type="button"
+                        onClick={() => handleAuthorizeGoogle()}
+                        className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-xs shadow-sm transition"
+                      >
+                        🔗 Lấy Link Ủy Quyền Google
+                      </button>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Client Secret JSON hoặc Access / Refresh Token {isEditing ? '(Để trống nếu giữ nguyên)' : <span className="text-rose-500">*</span>}
+                    </label>
+                    <textarea
+                      rows={4}
+                      required={!isEditing}
+                      value={credentialsJson}
+                      onChange={(e) => setCredentialsJson(e.target.value)}
+                      placeholder='Dán nội dung file client_secret.json tải từ Google Cloud Console hoặc dán Access/Refresh token JSON:
+{"installed": {"client_id": "...", "client_secret": "..."}}'
+                      className="w-full px-4 py-3 border border-slate-200 rounded-2xl text-sm font-mono text-slate-900 bg-white focus:ring-2 focus:ring-amber-500"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      💡 <strong>Hướng dẫn:</strong> Tải file <code>client_secret_xxx.json</code> từ Google Cloud Console dán vào đây, sau đó bấm <strong>Lấy Link Ủy Quyền Google</strong> để cấp quyền đăng bài.
+                    </p>
+                  </div>
+                  {isEditing && (
+                    <div className="pt-3 border-t border-amber-200/60 flex items-center gap-3">
+                      <input
+                        type="text"
+                        value={authCode}
+                        onChange={(e) => setAuthCode(e.target.value)}
+                        placeholder="Dán mã Authorization Code (4/0A...) nếu Google chuyển hướng localhost"
+                        className="flex-1 px-4 py-2.5 border border-slate-200 rounded-xl text-xs font-mono bg-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleExchangeCode()}
+                        disabled={isExchangingCode || !authCode.trim()}
+                        className="px-4 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 disabled:opacity-50 transition"
+                      >
+                        {isExchangingCode ? 'Đang đổi token...' : 'Xác Nhận & Lấy Token'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {authMode === 'service_account' && (
+                <div className="p-6 bg-slate-50 border border-slate-200 rounded-3xl space-y-4">
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Google Service Account JSON {isEditing ? '(Để trống nếu giữ nguyên)' : <span className="text-rose-500">*</span>}
+                  </label>
+                  <textarea
+                    rows={4}
+                    required={!isEditing}
+                    value={credentialsJson}
+                    onChange={(e) => setCredentialsJson(e.target.value)}
+                    placeholder='{"type": "service_account", "client_email": "xxx@project.iam.gserviceaccount.com", "private_key": "-----BEGIN PRIVATE KEY-----..."}'
+                    className="w-full px-4 py-3 border border-slate-200 rounded-2xl text-sm font-mono text-slate-900 bg-white focus:ring-2 focus:ring-amber-500"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    ⚠️ Bạn phải thêm email của Service Account làm Tác giả (Author) hoặc Quản trị viên trong phần Cài đặt Blog trên Blogger.com.
+                  </p>
+                </div>
+              )}
+
+              {authMode === 'api_key' && (
+                <div className="p-6 bg-slate-50 border border-slate-200 rounded-3xl space-y-4">
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
                     Google Blogger API Key {isEditing ? '(Để trống nếu giữ nguyên)' : <span className="text-rose-500">*</span>}
                   </label>
@@ -577,25 +711,11 @@ export default function SitesManagementPage() {
                     value={apiKey}
                     onChange={(e) => setApiKey(e.target.value)}
                     placeholder="AIzaSy..."
-                    className="w-full px-4 py-3 border border-slate-200 rounded-2xl text-sm font-mono text-slate-900 focus:ring-2 focus:ring-amber-500"
+                    className="w-full px-4 py-3 border border-slate-200 rounded-2xl text-sm font-mono text-slate-900 bg-white focus:ring-2 focus:ring-amber-500"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Tạo API Key tại Google Cloud Console và bật dịch vụ <strong>Blogger API v3</strong>.
+                  <p className="text-[11px] text-amber-700 font-medium">
+                    ⚠️ API Key của Google chỉ cho phép Đọc / Test kết nối. Để Đăng bài, Google bắt buộc phải dùng OAuth 2.0.
                   </p>
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    OAuth2 Token hoặc JSON Credentials {isEditing ? '(Để trống nếu giữ nguyên)' : <span className="text-rose-500">*</span>}
-                  </label>
-                  <textarea
-                    rows={4}
-                    required={!isEditing}
-                    value={credentialsJson}
-                    onChange={(e) => setCredentialsJson(e.target.value)}
-                    placeholder='{"access_token": "ya29...", "refresh_token": "...", "client_id": "...", "client_secret": "..."}'
-                    className="w-full px-4 py-3 border border-slate-200 rounded-2xl text-sm font-mono text-slate-900 focus:ring-2 focus:ring-amber-500"
-                  />
                 </div>
               )}
 
@@ -703,7 +823,7 @@ export default function SitesManagementPage() {
                         </span>
                       ) : (
                         <span className="flex items-center gap-1 px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-black">
-                          <XCircle className="w-3.5 h-3.5 text-rose-600" /> Lỗi Kết Nối
+                          <XCircle className="w-3.5 h-3.5 text-rose-600" /> Lỗi Xác Thực
                         </span>
                       )}
                     </div>
@@ -783,9 +903,13 @@ export default function SitesManagementPage() {
                           {site.name}
                         </h3>
                       </div>
-                      {site.is_verified ? (
+                      {site.has_oauth ? (
                         <span className="flex items-center gap-1 px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-black">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Hợp Lệ
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> OAuth Sẵn Sàng
+                        </span>
+                      ) : site.is_verified ? (
+                        <span className="flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl text-xs font-black">
+                          ⚠️ Chỉ Đọc (Cần OAuth)
                         </span>
                       ) : (
                         <span className="flex items-center gap-1 px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-black">
@@ -829,31 +953,41 @@ export default function SitesManagementPage() {
                     </div>
                   </div>
 
-                  <div className="pt-4 border-t border-slate-100 flex items-center gap-2">
-                    <button
-                      onClick={() => handleTestBlogger(site.id)}
-                      disabled={testingId?.id === site.id && testingId?.type === 'blogger'}
-                      className="flex-1 py-2.5 px-3 bg-slate-100 hover:bg-amber-50 hover:text-amber-700 text-slate-700 font-bold rounded-xl text-xs transition flex items-center justify-center gap-1.5"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${testingId?.id === site.id && testingId?.type === 'blogger' ? 'animate-spin text-amber-600' : ''}`} />
-                      {testingId?.id === site.id && testingId?.type === 'blogger' ? 'Đang Test...' : 'Test Kết Nối'}
-                    </button>
+                  <div className="pt-4 border-t border-slate-100 flex flex-col gap-2">
+                    {!site.has_oauth && (
+                      <button
+                        onClick={() => handleAuthorizeGoogle(site.id)}
+                        className="w-full py-2.5 px-3 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-sm"
+                      >
+                        🔗 Ủy Quyền Google OAuth 2.0 (Để Đăng Bài)
+                      </button>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleTestBlogger(site.id)}
+                        disabled={testingId?.id === site.id && testingId?.type === 'blogger'}
+                        className="flex-1 py-2.5 px-3 bg-slate-100 hover:bg-amber-50 hover:text-amber-700 text-slate-700 font-bold rounded-xl text-xs transition flex items-center justify-center gap-1.5"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${testingId?.id === site.id && testingId?.type === 'blogger' ? 'animate-spin text-amber-600' : ''}`} />
+                        {testingId?.id === site.id && testingId?.type === 'blogger' ? 'Đang Test...' : 'Test Kết Nối'}
+                      </button>
 
-                    <button
-                      onClick={() => handleStartEditBlogger(site)}
-                      className="py-2.5 px-4 bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold rounded-xl text-xs transition flex items-center gap-1.5"
-                      title="Chỉnh sửa cấu hình website Blogger này"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" /> Sửa
-                    </button>
+                      <button
+                        onClick={() => handleStartEditBlogger(site)}
+                        className="py-2.5 px-4 bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold rounded-xl text-xs transition flex items-center gap-1.5"
+                        title="Chỉnh sửa cấu hình website Blogger này"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> Sửa
+                      </button>
 
-                    <button
-                      onClick={() => handleDeleteBlogger(site.id, site.name)}
-                      className="py-2.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold rounded-xl text-xs transition flex items-center gap-1.5"
-                      title="Xóa website Blogger này"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      <button
+                        onClick={() => handleDeleteBlogger(site.id, site.name)}
+                        className="py-2.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold rounded-xl text-xs transition flex items-center gap-1.5"
+                        title="Xóa website Blogger này"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}

@@ -35,3 +35,6 @@ postgres_data/
 .DS_Store
 Thumbs.db
 backend_git_backup/
+temp_script.py
+update_page.py
+fix_tag.py

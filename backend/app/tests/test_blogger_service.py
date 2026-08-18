@@ -42,8 +42,9 @@ class TestBloggerIntegration(unittest.TestCase):
             name="My Test Blogger",
             blog_id="1234567890123456789",
             blog_url="https://mytestblog.blogspot.com",
-            auth_mode="api_key",
+            auth_mode="oauth2_token",
             encrypted_api_key=encrypt_data("AIzaSyFakeBloggerApiKey12345"),
+            encrypted_credentials_json=encrypt_data('{"access_token": "ya29.mock_oauth_access_token"}'),
             default_labels="Cong Nghe, AI",
         )
         self.db.add(self.site)
