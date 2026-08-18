@@ -13,11 +13,17 @@ import {
   Clock, 
   Layers, 
   Eye, 
-  Search,
-  ExternalLink,
-  ChevronRight,
-  RefreshCw,
-  FolderOpen
+  Search, 
+  ExternalLink, 
+  RefreshCw, 
+  BookOpen, 
+  Save, 
+  History, 
+  RotateCcw, 
+  Code, 
+  Layout, 
+  X,
+  Plus
 } from 'lucide-react'
 
 const getApiBase = () => {
@@ -43,14 +49,34 @@ interface WordPressSite {
   site_url: string
 }
 
+interface BloggerSite {
+  id: number
+  project_id: number
+  name: string
+  blog_id: string
+  blog_url: string
+}
+
 interface Project {
   id: number
   name: string
 }
 
+interface ArticleVersion {
+  id: number
+  version_number: number
+  title: string
+  content_html: string
+  meta_title?: string
+  meta_description?: string
+  change_summary?: string
+  created_at: string
+}
+
 interface Article {
   id: number
   project_id: number
+  content_type: string
   title: string
   slug: string
   excerpt?: string
@@ -63,52 +89,75 @@ interface Article {
   category_name?: string
   seo_score: number
   status: string
+  sync_status: string
   created_at?: string
   updated_at?: string
 }
 
 export default function ArticlesPage() {
   const [projects, setProjects] = useState<Project[]>([])
-  const [sites, setSites] = useState<WordPressSite[]>([])
+  const [wpSites, setWpSites] = useState<WordPressSite[]>([])
+  const [bloggerSites, setBloggerSites] = useState<BloggerSite[]>([])
   const [articles, setArticles] = useState<Article[]>([])
   const [selectedProjectId, setSelectedProjectId] = useState<number | 'all'>('all')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState<string>('')
 
+  // Selected Article & Editor State
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null)
-  const [targetSiteId, setTargetSiteId] = useState<string>('1')
+  const [editorMode, setEditorMode] = useState<'visual' | 'html' | 'preview'>('visual')
+  const [editTitle, setEditTitle] = useState('')
+  const [editSlug, setEditSlug] = useState('')
+  const [editContent, setEditContent] = useState('')
+  const [editExcerpt, setEditExcerpt] = useState('')
+  const [editMetaTitle, setEditMetaTitle] = useState('')
+  const [editMetaDesc, setEditMetaDesc] = useState('')
+  const [editKeyword, setEditKeyword] = useState('')
+  const [editCategory, setEditCategory] = useState('')
+
+  // Versions & Save State
+  const [versions, setVersions] = useState<ArticleVersion[]>([])
+  const [showVersionsModal, setShowVersionsModal] = useState(false)
+  const [isSavingLocal, setIsSavingLocal] = useState(false)
+  const [isPublishing, setIsPublishing] = useState(false)
+  const [targetPlatform, setTargetPlatform] = useState<'wordpress' | 'blogger'>('wordpress')
+  const [targetSiteId, setTargetSiteId] = useState<string>('')
   const [publishMode, setPublishMode] = useState<'draft' | 'publish_now' | 'schedule' | 'local_only'>('draft')
   
   const [isLoading, setIsLoading] = useState(true)
-  const [isPublishing, setIsPublishing] = useState(false)
-  const [publishStatusMsg, setPublishStatusMsg] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null)
+  const [publishStatusMsg, setPublishStatusMsg] = useState<{ text: string; type: 'success' | 'error' | 'info'; url?: string } | null>(null)
 
   const fetchData = async () => {
     setIsLoading(true)
     try {
       const API_BASE = getApiBase()
-      const [resProjects, resSites, resArticles] = await Promise.all([
+      const [resProjects, resWp, resBlogger, resArticles] = await Promise.all([
         fetch(`${API_BASE}/projects/`),
         fetch(`${API_BASE}/wordpress-sites/`),
-        fetch(`${API_BASE}/articles/`)
+        fetch(`${API_BASE}/blogger-sites/`),
+        fetch(`${API_BASE}/articles/`),
       ])
 
-      if (resProjects.ok) {
-        const pData = await resProjects.json()
-        setProjects(pData)
+      if (resProjects.ok) setProjects(await resProjects.json())
+      if (resWp.ok) {
+        const wpData = await resWp.json()
+        setWpSites(wpData)
+        if (wpData.length > 0 && targetPlatform === 'wordpress' && !targetSiteId) {
+          setTargetSiteId(String(wpData[0].id))
+        }
       }
-      if (resSites.ok) {
-        const sData = await resSites.json()
-        setSites(sData)
-        if (sData.length > 0) {
-          setTargetSiteId(String(sData[0].id))
+      if (resBlogger.ok) {
+        const bgData = await resBlogger.json()
+        setBloggerSites(bgData)
+        if (bgData.length > 0 && targetPlatform === 'blogger' && !targetSiteId) {
+          setTargetSiteId(String(bgData[0].id))
         }
       }
       if (resArticles.ok) {
         const aData = await resArticles.json()
         setArticles(aData)
-        if (aData.length > 0) {
-          setSelectedArticle(aData[0])
+        if (aData.length > 0 && !selectedArticle) {
+          loadArticleIntoEditor(aData[0])
         }
       }
     } catch (err) {
@@ -122,7 +171,142 @@ export default function ArticlesPage() {
     fetchData()
   }, [])
 
-  // Filter articles based on project selection, status and search query
+  const loadArticleIntoEditor = (art: Article) => {
+    setSelectedArticle(art)
+    setEditTitle(art.title || '')
+    setEditSlug(art.slug || '')
+    setEditContent(art.content_html || '')
+    setEditExcerpt(art.excerpt || '')
+    setEditMetaTitle(art.meta_title || art.title || '')
+    setEditMetaDesc(art.meta_description || art.excerpt || '')
+    setEditKeyword(art.focus_keyword || '')
+    setEditCategory(art.category_name || '')
+    fetchVersions(art.id)
+  }
+
+  const fetchVersions = async (artId: number) => {
+    try {
+      const API_BASE = getApiBase()
+      const res = await fetch(`${API_BASE}/articles/${artId}/versions`)
+      if (res.ok) setVersions(await res.json())
+    } catch (err) {}
+  }
+
+  const generateSlug = (str: string) => {
+    return str
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)+/g, '')
+  }
+
+  const handleTitleChange = (newTitle: string) => {
+    setEditTitle(newTitle)
+    if (!editSlug || editSlug === generateSlug(editTitle)) {
+      setEditSlug(generateSlug(newTitle))
+    }
+  }
+
+  const handleSaveLocal = async () => {
+    if (!selectedArticle) return
+    setIsSavingLocal(true)
+    try {
+      const API_BASE = getApiBase()
+      const res = await fetch(`${API_BASE}/articles/${selectedArticle.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: editTitle,
+          slug: editSlug,
+          content_html: editContent,
+          excerpt: editExcerpt,
+          meta_title: editMetaTitle,
+          meta_description: editMetaDesc,
+          focus_keyword: editKeyword,
+          category_name: editCategory,
+          change_summary: 'Lưu thủ công từ trình soạn thảo V3',
+        }),
+      })
+
+      if (res.ok) {
+        const updated = await res.json()
+        setSelectedArticle(updated)
+        setPublishStatusMsg({ text: 'Đã lưu cục bộ bài viết thành công (Tạo phiên bản mới)!', type: 'success' })
+        fetchVersions(selectedArticle.id)
+        fetchData()
+      }
+    } catch (err: any) {
+      setPublishStatusMsg({ text: `Lỗi khi lưu: ${err.message}`, type: 'error' })
+    } finally {
+      setIsSavingLocal(false)
+    }
+  }
+
+  const handleRestoreVersion = async (versionId: number) => {
+    if (!selectedArticle) return
+    if (!confirm('Bạn có chắc chắn muốn khôi phục lại phiên bản này?')) return
+    try {
+      const API_BASE = getApiBase()
+      const res = await fetch(`${API_BASE}/articles/${selectedArticle.id}/versions/${versionId}/restore`, {
+        method: 'POST'
+      })
+      if (res.ok) {
+        const restored = await res.json()
+        loadArticleIntoEditor(restored)
+        setShowVersionsModal(false)
+        setPublishStatusMsg({ text: 'Đã phục hồi phiên bản thành công!', type: 'success' })
+      }
+    } catch (err: any) {
+      setPublishStatusMsg({ text: `Lỗi: ${err.message}`, type: 'error' })
+    }
+  }
+
+  const handlePublish = async () => {
+    if (!selectedArticle || !targetSiteId) {
+      setPublishStatusMsg({ text: 'Vui lòng chọn website đích trước khi xuất bản!', type: 'error' })
+      return
+    }
+
+    setIsPublishing(true)
+    const platformName = targetPlatform === 'wordpress' ? 'WordPress' : 'Google Blogger'
+    setPublishStatusMsg({ text: `Đang gửi lệnh xuất bản sang ${platformName}...`, type: 'info' })
+    
+    try {
+      const API_BASE = getApiBase()
+      let endpoint = targetPlatform === 'wordpress' ? `${API_BASE}/wordpress-sites/publish` : `${API_BASE}/blogger-sites/publish`
+      let payload: any = {
+        article_id: selectedArticle.id,
+        publish_mode: publishMode,
+      }
+      if (targetPlatform === 'wordpress') payload.wordpress_site_id = parseInt(targetSiteId)
+      else payload.blogger_site_id = parseInt(targetSiteId)
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+
+      const data = await res.json()
+      if (res.ok && data.success) {
+        setPublishStatusMsg({
+          text: `Xuất bản thành công sang ${platformName}! Chế độ: ${publishMode.toUpperCase()}`,
+          type: 'success',
+          url: data.published_url || ''
+        })
+        fetchData()
+      } else {
+        setPublishStatusMsg({ text: `Lỗi: ${data.error || data.detail || 'Thất bại'}`, type: 'error' })
+      }
+    } catch (err: any) {
+      setPublishStatusMsg({ text: `Lỗi mạng: ${err.message}`, type: 'error' })
+    } finally {
+      setIsPublishing(false)
+    }
+  }
+
   const filteredArticles = articles.filter((art) => {
     const matchesProject = selectedProjectId === 'all' || art.project_id === selectedProjectId
     const matchesStatus = statusFilter === 'all' || art.status.toLowerCase() === statusFilter.toLowerCase()
@@ -130,434 +314,461 @@ export default function ArticlesPage() {
     return matchesProject && matchesStatus && matchesSearch
   })
 
-  // When project tab changes, automatically select the first article in that project
-  const handleSelectProject = (projId: number | 'all') => {
-    setSelectedProjectId(projId)
-    const artsInProj = articles.filter((art) => projId === 'all' || art.project_id === projId)
-    if (artsInProj.length > 0) {
-      setSelectedArticle(artsInProj[0])
-    } else {
-      setSelectedArticle(null)
-    }
-
-    // Also auto-select matching wordpress site for publishing
-    if (projId !== 'all') {
-      const matchedSite = sites.find((s) => s.project_id === projId)
-      if (matchedSite) {
-        setTargetSiteId(String(matchedSite.id))
-      }
-    }
-  }
-
-  const handlePublish = async (articleId: number) => {
-    setIsPublishing(true)
-    setPublishStatusMsg({ text: 'Đang gửi lệnh và upload media tự động sang WordPress...', type: 'info' })
-    try {
-      const API_BASE = getApiBase()
-      const res = await fetch(`${API_BASE}/wordpress-sites/publish`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          article_id: articleId,
-          wordpress_site_id: parseInt(targetSiteId) || 1,
-          publish_mode: publishMode,
-        }),
-      })
-      const data = await res.json()
-      if (data.success) {
-        setPublishStatusMsg({
-          text: `Đồng bộ bài sang WordPress thành công! Mã bài viết: #${data.wp_id || 'Mới'} • Chế độ: ${publishMode.toUpperCase()}`,
-          type: 'success'
-        })
-        fetchData()
-      } else {
-        setPublishStatusMsg({
-          text: `Đồng bộ bài thất bại: ${data.error || 'Lỗi không xác định'}`,
-          type: 'error'
-        })
-      }
-    } catch (err: any) {
-      setPublishStatusMsg({ text: `Lỗi kết nối mạng: ${err.message}`, type: 'error' })
-    } finally {
-      setIsPublishing(false)
-    }
-  }
-
-  const handleDeleteArticle = async (articleId: number) => {
-    if (!confirm('Bạn có chắc chắn muốn xóa bài viết này không?')) return
-    try {
-      const API_BASE = getApiBase()
-      const res = await fetch(`${API_BASE}/articles/${articleId}`, {
-        method: 'DELETE',
-      })
-      if (res.ok) {
-        setArticles(articles.filter((a) => a.id !== articleId))
-        if (selectedArticle?.id === articleId) {
-          const remaining = articles.filter((a) => a.id !== articleId)
-          setSelectedArticle(remaining.length > 0 ? remaining[0] : null)
-        }
-      }
-    } catch (err) {
-      console.error(err)
-    }
-  }
-
-  const formatDemoContentHtml = (htmlStr: string) => {
-    if (!htmlStr) return ''
-    const HOST = getBackendHost()
-    let formatted = htmlStr.replace(/src="\/storage\//g, `src="${HOST}/storage/`)
-    formatted = formatted.replace(/src="http:\/\/localhost:3000\/storage\//g, `src="${HOST}/storage/`)
-    formatted = formatted.replace(/src="http:\/\/127.0.0.1:3000\/storage\//g, `src="${HOST}/storage/`)
-    return formatted
-  }
-
-  const getProjectName = (projId: number) => {
-    const site = sites.find((s) => s.project_id === projId)
-    if (site) return site.name
-    const proj = projects.find((p) => p.id === projId)
-    if (proj) return proj.name
-    return `Dự Án #${projId}`
-  }
-
-  const getProjectSiteUrl = (projId: number) => {
-    const site = sites.find((s) => s.project_id === projId)
-    return site?.site_url || ''
-  }
-
   return (
-    <div className="p-8 w-full max-w-full space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-6">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-            <FileText className="w-8 h-8 text-indigo-600" />
-            Quản Lý Bài Viết Theo Dự Án
+            <FileText className="w-8 h-8 text-indigo-600" /> Trình Quản Trị & Soạn Thảo Bài Viết V3
           </h1>
-          <p className="text-slate-500 mt-1">
-            Xem và biên tập bài viết theo từng Website WordPress / Dự án, kiểm tra điểm SEO và đồng bộ bài lên web.
+          <p className="text-slate-500 font-medium text-sm mt-1">
+            Chỉnh sửa trực tiếp nội dung, tối ưu SEO, lịch sử phiên bản và xuất bản đa nền tảng <strong>WordPress</strong> & <strong>Blogger</strong>.
           </p>
         </div>
+
         <div className="flex items-center gap-3">
           <Link
             href="/create-content"
-            className="flex items-center gap-2 px-5 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl transition shadow-lg shadow-indigo-100 text-sm"
+            className="py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl text-xs transition shadow-md shadow-indigo-100 flex items-center gap-1.5"
           >
             <Sparkles className="w-4 h-4" /> Viết Bài Mới
           </Link>
         </div>
       </div>
 
-      {/* Tabs Chọn Dự Án / Website WordPress */}
-      <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-sm space-y-3">
-        <div className="flex items-center justify-between border-b pb-2 px-2">
-          <span className="text-xs font-black uppercase text-slate-400 tracking-wider flex items-center gap-2">
-            <FolderOpen className="w-4 h-4 text-indigo-600" />
-            Chọn Dự Án / Website WordPress Cần Xem:
-          </span>
-          <span className="text-xs font-bold text-slate-500">
-            Tổng cộng {articles.length} bài viết trên toàn hệ thống
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {/* Nút Tất Cả Dự Án */}
-          <button
-            onClick={() => handleSelectProject('all')}
-            className={`px-5 py-3 rounded-2xl font-bold text-sm transition flex items-center gap-2.5 whitespace-nowrap ${
-              selectedProjectId === 'all'
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-100'
-                : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Tất Cả Dự Án</span>
-            <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
-              selectedProjectId === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-            }`}>
-              {articles.length}
-            </span>
+      {publishStatusMsg && (
+        <div className={`p-4 rounded-2xl border text-sm font-bold flex items-center justify-between shadow-sm ${
+          publishStatusMsg?.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' :
+          publishStatusMsg?.type === 'error' ? 'bg-rose-50 border-rose-200 text-rose-900' :
+          'bg-indigo-50 border-indigo-200 text-indigo-900'
+        }`}>
+          <div>
+            <div>{publishStatusMsg?.text}</div>
+            {publishStatusMsg?.url && (
+              <a href={publishStatusMsg.url} target="_blank" rel="noreferrer" className="underline font-black text-indigo-700 text-xs inline-flex items-center gap-1 mt-1">
+                Xem bài viết trực tiếp trên website <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+          <button onClick={() => setPublishStatusMsg(null)} className="p-1 hover:bg-black/5 rounded-lg">
+            <X className="w-4 h-4" />
           </button>
-
-          {/* Các Dự Án / Website WordPress Riêng Biệt */}
-          {sites.map((site) => {
-            const count = articles.filter((a) => a.project_id === site.project_id).length
-            const isSelected = selectedProjectId === site.project_id
-            return (
-              <button
-                key={site.id}
-                onClick={() => handleSelectProject(site.project_id)}
-                className={`px-5 py-3 rounded-2xl font-bold text-sm transition flex items-center gap-2.5 whitespace-nowrap ${
-                  isSelected
-                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-100'
-                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <Globe className="w-4 h-4" />
-                <span>{site.name}</span>
-                <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
-                  isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                }`}>
-                  {count}
-                </span>
-              </button>
-            )
-          })}
         </div>
-      </div>
+      )}
 
-      {/* Main Grid: Left Column List - Right Column Preview & Action */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Danh Sách Bài Viết Của Dự Án */}
-        <div className="lg:col-span-4 bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4 flex flex-col h-[820px]">
-          {/* Bộ Lọc Tìm Kiếm & Trạng Thái */}
-          <div className="space-y-3">
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm bài theo tiêu đề, từ khóa..."
-                className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-
-            <div className="flex items-center justify-between text-xs font-bold text-slate-500 px-1">
-              <span>{filteredArticles.length} bài viết</span>
-              <div className="flex gap-1">
-                {['all', 'ready', 'published', 'draft'].map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => setStatusFilter(st)}
-                    className={`px-2.5 py-1 rounded-lg uppercase text-[10px] font-black transition ${
-                      statusFilter === st ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {st === 'all' ? 'Tất Cả' : st}
-                  </button>
-                ))}
-              </div>
-            </div>
+      {/* Main Grid: Left = Articles Selector, Right = Full Editor & Sidebar */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column: Articles List */}
+        <div className="lg:col-span-4 bg-white p-4 rounded-3xl border border-slate-200 shadow-sm space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <span className="text-xs font-black uppercase text-slate-500 tracking-wider">
+              Danh Sách Bài Viết ({filteredArticles.length})
+            </span>
+            <button onClick={fetchData} className="p-1 text-slate-400 hover:text-slate-600 rounded">
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
           </div>
 
-          {/* List Scroll */}
-          <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-            {isLoading ? (
-              <div className="p-8 text-center text-slate-400 font-medium text-sm">
-                Đang tải danh sách bài viết...
-              </div>
-            ) : filteredArticles.length === 0 ? (
-              <div className="p-12 text-center text-slate-400 space-y-3">
-                <FileText className="w-12 h-12 mx-auto text-slate-300 stroke-1" />
-                <p className="font-bold text-slate-600 text-sm">Chưa có bài viết nào</p>
-                <p className="text-xs">
-                  {selectedProjectId === 'all' 
-                    ? 'Chưa có bài viết nào được tạo trên hệ thống.' 
-                    : `Dự Án "${getProjectName(selectedProjectId as number)}" chưa có bài viết.`}
-                </p>
-                <Link
-                  href="/create-content"
-                  className="inline-block mt-2 px-4 py-2 bg-indigo-600 text-white font-bold rounded-xl text-xs"
-                >
-                  + Viết bài cho dự án này
-                </Link>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm theo tiêu đề, từ khóa..."
+              className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:ring-1 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div className="space-y-2 max-h-[700px] overflow-y-auto pr-1">
+            {filteredArticles.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 font-medium text-xs">
+                Không tìm thấy bài viết nào.
               </div>
             ) : (
-              filteredArticles.map((art) => {
-                const isSelected = selectedArticle?.id === art.id
-                return (
-                  <div
-                    key={art.id}
-                    onClick={() => setSelectedArticle(art)}
-                    className={`p-4 rounded-2xl border cursor-pointer transition flex flex-col justify-between space-y-2.5 group ${
-                      isSelected
-                        ? 'border-indigo-600 bg-indigo-50/70 shadow-sm ring-1 ring-indigo-500'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                          {getProjectName(art.project_id)}
-                        </span>
-                        <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${
-                          art.status === 'published' ? 'bg-emerald-100 text-emerald-800' :
-                          art.status === 'ready' ? 'bg-indigo-100 text-indigo-800' :
-                          'bg-amber-100 text-amber-800'
-                        }`}>
-                          {art.status}
-                        </span>
-                      </div>
-                      <h3 className="font-bold text-slate-900 text-sm line-clamp-2 group-hover:text-indigo-600 transition">
-                        {art.title}
-                      </h3>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-100 font-mono">
-                      <span>Điểm SEO: <strong className="text-slate-800 font-sans">{art.seo_score}/100</strong></span>
-                      {art.focus_keyword && (
-                        <span className="text-[11px] truncate max-w-[120px] bg-slate-100 px-1.5 py-0.5 rounded text-slate-700 font-sans">
-                          {art.focus_keyword}
-                        </span>
-                      )}
-                    </div>
+              filteredArticles.map((art) => (
+                <div
+                  key={art.id}
+                  onClick={() => loadArticleIntoEditor(art)}
+                  className={`p-3.5 rounded-2xl border cursor-pointer transition space-y-1.5 ${
+                    selectedArticle?.id === art.id
+                      ? 'bg-indigo-50/70 border-indigo-300 ring-2 ring-indigo-500 shadow-sm'
+                      : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md">
+                      #{art.id} • Dự án #{art.project_id}
+                    </span>
+                    <span className="text-[10px] font-black uppercase px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-md">
+                      {art.status}
+                    </span>
                   </div>
-                )
-              })
+
+                  <h4 className="font-bold text-xs text-slate-900 line-clamp-2 leading-snug">
+                    {art.title}
+                  </h4>
+
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1">
+                    <span>{art.category_name || 'Mặc định'}</span>
+                    <span className="font-bold text-emerald-600">SEO: {art.seo_score || 90}/100</span>
+                  </div>
+                </div>
+              ))
             )}
           </div>
         </div>
 
-        {/* Cột Chi Tiết & Preview Bài Viết */}
+        {/* Middle & Right: Full Editor & Publishing Sidebar */}
         <div className="lg:col-span-8 space-y-6">
           {selectedArticle ? (
-            <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
-              {/* Header Bài Viết */}
-              <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b pb-6">
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="px-3 py-1 bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-black rounded-lg uppercase flex items-center gap-1.5">
-                      <Globe className="w-3.5 h-3.5" />
-                      Dự Án: {getProjectName(selectedArticle.project_id)}
-                    </span>
-                    <span className="px-3 py-1 bg-slate-100 text-slate-700 text-xs font-bold rounded-lg font-mono">
-                      Mã: #{selectedArticle.id}
-                    </span>
-                  </div>
-                  <h2 className="text-2xl font-black text-slate-900 leading-snug">
-                    {selectedArticle.title}
-                  </h2>
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-6">
+              {/* Editor Mode Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
+                <div className="flex items-center gap-2 p-1 bg-slate-100 rounded-2xl">
+                  <button
+                    type="button"
+                    onClick={() => setEditorMode('visual')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 ${
+                      editorMode === 'visual' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Layout className="w-3.5 h-3.5" /> Trực Quan (Visual)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditorMode('html')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 ${
+                      editorMode === 'html' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Code className="w-3.5 h-3.5" /> Mã HTML
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditorMode('preview')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 ${
+                      editorMode === 'preview' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5" /> Xem Trước
+                  </button>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <Link
-                    href={`http://127.0.0.1:8000/api/v1/articles/${selectedArticle.id}/export-json`}
-                    target="_blank"
-                    className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition text-xs font-bold flex items-center gap-1.5"
-                    title="Export JSON bài viết"
-                  >
-                    <Download className="w-4 h-4" /> JSON
-                  </Link>
                   <button
-                    onClick={() => handleDeleteArticle(selectedArticle.id)}
-                    className="p-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl transition text-xs font-bold"
-                    title="Xóa bài viết"
+                    type="button"
+                    onClick={() => setShowVersionsModal(true)}
+                    className="py-1.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 transition"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <History className="w-3.5 h-3.5 text-indigo-600" /> Lịch Sử Phiên Bản ({versions.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveLocal}
+                    disabled={isSavingLocal}
+                    className="py-1.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition shadow-sm"
+                  >
+                    <Save className="w-3.5 h-3.5" /> {isSavingLocal ? 'Đang Lưu...' : 'Lưu Cục Bộ'}
                   </button>
                 </div>
               </div>
 
-              {/* Bảng Đồng Bộ Bài Sang WordPress */}
-              <div className="p-6 bg-indigo-50/60 rounded-3xl border border-indigo-100 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-black text-indigo-950 uppercase tracking-wider flex items-center gap-2">
-                    <Send className="w-4 h-4 text-indigo-600" />
-                    Đồng Bộ Bài Viết Này Sang Website WordPress
-                  </h3>
-                  <span className="text-xs font-bold text-indigo-700 bg-white px-2.5 py-1 rounded-lg border border-indigo-200">
-                    Tự động upload hình Thumbnail & Inline
-                  </span>
+              {/* Title & Slug Fields */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Tiêu Đề Bài Viết (H1) <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editTitle}
+                    onChange={(e) => handleTitleChange(e.target.value)}
+                    placeholder="Nhập tiêu đề bài viết..."
+                    className="w-full px-4 py-2.5 border border-slate-200 rounded-2xl text-base font-black text-slate-900 focus:ring-2 focus:ring-indigo-500"
+                  />
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                    Đường Dẫn Tĩnh (Permalink Slug)
+                  </label>
+                  <input
+                    type="text"
+                    value={editSlug}
+                    onChange={(e) => setEditSlug(e.target.value)}
+                    placeholder="duong-dan-tinh-seo"
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-mono text-slate-700 focus:ring-1 focus:ring-indigo-500 bg-slate-50"
+                  />
+                </div>
+              </div>
+
+              {/* Content Editor Area */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-2">
+                  Nội Dung Thân Bài ({editorMode.toUpperCase()})
+                </label>
+
+                {editorMode === 'html' && (
+                  <textarea
+                    rows={16}
+                    value={editContent}
+                    onChange={(e) => setEditContent(e.target.value)}
+                    className="w-full px-4 py-3 border border-slate-200 rounded-2xl text-xs font-mono text-slate-800 focus:ring-2 focus:ring-indigo-500 leading-relaxed bg-slate-900 text-slate-100"
+                  />
+                )}
+
+                {editorMode === 'visual' && (
+                  <textarea
+                    rows={16}
+                    value={editContent}
+                    onChange={(e) => setEditContent(e.target.value)}
+                    className="w-full px-4 py-3 border border-slate-200 rounded-2xl text-sm font-sans text-slate-900 focus:ring-2 focus:ring-indigo-500 leading-relaxed"
+                  />
+                )}
+
+                {editorMode === 'preview' && (
+                  <div
+                    className="p-6 border border-slate-200 rounded-2xl bg-slate-50/50 prose max-w-none text-sm text-slate-800 space-y-3 min-h-[350px]"
+                    dangerouslySetInnerHTML={{ __html: editContent }}
+                  />
+                )}
+              </div>
+
+              {/* SEO Panel */}
+              <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-4">
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-indigo-600" /> Tối Ưu Hóa SEO & Google Snippet Preview
+                </h4>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Website WordPress Mục Tiêu
-                    </label>
-                    <select
-                      value={targetSiteId}
-                      onChange={(e) => setTargetSiteId(e.target.value)}
-                      className="w-full px-4 py-3 border border-slate-200 rounded-2xl text-sm font-bold bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500"
-                    >
-                      {sites.map((site) => (
-                        <option key={site.id} value={site.id}>
-                          {site.name} ({site.site_url})
-                        </option>
-                      ))}
-                    </select>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Từ Khóa Chính (Focus Keyword)</label>
+                    <input
+                      type="text"
+                      value={editKeyword}
+                      onChange={(e) => setEditKeyword(e.target.value)}
+                      placeholder="Ví dụ: máy lọc nước công nghiệp..."
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+                    />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Chế Độ Xuất Bản
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Chuyên Mục (Category)</label>
+                    <input
+                      type="text"
+                      value={editCategory}
+                      onChange={(e) => setEditCategory(e.target.value)}
+                      placeholder="Ví dụ: Tin Tức, Công Nghệ..."
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Tiêu Đề SEO (Meta Title)</label>
+                    <input
+                      type="text"
+                      value={editMetaTitle}
+                      onChange={(e) => setEditMetaTitle(e.target.value)}
+                      placeholder="Tiêu đề hiển thị trên kết quả tìm kiếm Google..."
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Mô Tả SEO (Meta Description)</label>
+                    <textarea
+                      rows={2}
+                      value={editMetaDesc}
+                      onChange={(e) => setEditMetaDesc(e.target.value)}
+                      placeholder="Đoạn mô tả tóm tắt hấp dẫn 150-160 ký tự..."
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+                    />
+                  </div>
+                </div>
+
+                {/* Live Google Search Snippet Preview */}
+                <div className="p-3.5 bg-white rounded-xl border border-slate-200 space-y-1">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Xem Trước Trên Google (SERP Preview):</span>
+                  <div className="font-sans">
+                    <div className="text-sm font-bold text-[#1a0dab] hover:underline cursor-pointer truncate">
+                      {editMetaTitle || editTitle || 'Tiêu Đề Bài Viết'}
+                    </div>
+                    <div className="text-[11px] text-[#006621] truncate font-mono">
+                      https://domain.com/{editSlug || 'duong-dan-bai-viet'}
+                    </div>
+                    <div className="text-xs text-[#545454] line-clamp-2 mt-0.5">
+                      {editMetaDesc || editExcerpt || 'Mô tả bài viết sẽ xuất hiện tại đây khi hiển thị trên công cụ tìm kiếm Google...'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Bảng Điều Khiển Xuất Bản (Publishing Panel) */}
+              <div className="p-5 bg-indigo-50/50 rounded-2xl border border-indigo-100 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                    <Send className="w-4 h-4 text-indigo-600" /> Xuất Bản Đa Nền Tảng (WordPress & Blogger)
+                  </h4>
+
+                  <div className="flex items-center p-1 bg-slate-200/80 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => setTargetPlatform('wordpress')}
+                      className={`px-3 py-1 rounded-lg text-xs font-black transition flex items-center gap-1 ${
+                        targetPlatform === 'wordpress' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600'
+                      }`}
+                    >
+                      <Globe className="w-3 h-3" /> WordPress
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTargetPlatform('blogger')}
+                      className={`px-3 py-1 rounded-lg text-xs font-black transition flex items-center gap-1 ${
+                        targetPlatform === 'blogger' ? 'bg-white text-amber-600 shadow-sm' : 'text-slate-600'
+                      }`}
+                    >
+                      <BookOpen className="w-3 h-3" /> Blogger
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Website {targetPlatform === 'wordpress' ? 'WordPress' : 'Blogger'} Đích
                     </label>
+                    {targetPlatform === 'wordpress' ? (
+                      <select
+                        value={targetSiteId}
+                        onChange={(e) => setTargetSiteId(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white text-slate-900"
+                      >
+                        {wpSites.map(s => (
+                          <option key={s.id} value={s.id}>{s.name} ({s.site_url})</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <select
+                        value={targetSiteId}
+                        onChange={(e) => setTargetSiteId(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white text-slate-900"
+                      >
+                        {bloggerSites.map(s => (
+                          <option key={s.id} value={s.id}>{s.name} ({s.blog_url})</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Chế Độ Xuất Bản</label>
                     <select
                       value={publishMode}
                       onChange={(e) => setPublishMode(e.target.value as any)}
-                      className="w-full px-4 py-3 border border-slate-200 rounded-2xl text-sm font-bold bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white text-slate-900"
                     >
-                      <option value="draft">Lưu Bản Nháp (WordPress Draft)</option>
-                      <option value="publish_now">Đồng Công Khai Ngay (Publish)</option>
+                      <option value="draft">Lưu Bản Nháp (Draft)</option>
+                      <option value="publish_now">Đăng Công Khai Ngay (Publish)</option>
                       <option value="schedule">Lên Lịch Tự Động (Schedule)</option>
-                      <option value="local_only">Chỉ Lưu Bản Cục Bộ</option>
+                      <option value="local_only">Chỉ Lưu Cục Bộ (Local Only)</option>
                     </select>
                   </div>
                 </div>
 
                 <button
-                  onClick={() => handlePublish(selectedArticle.id)}
+                  type="button"
+                  onClick={handlePublish}
                   disabled={isPublishing}
-                  className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-2xl transition shadow-xl shadow-indigo-100 flex items-center justify-center gap-2"
+                  className={`w-full py-3.5 text-white font-black rounded-2xl transition shadow-lg flex items-center justify-center gap-2 text-xs ${
+                    targetPlatform === 'wordpress'
+                      ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-100'
+                      : 'bg-amber-600 hover:bg-amber-700 shadow-amber-100'
+                  }`}
                 >
                   {isPublishing ? (
                     <>
-                      <RefreshCw className="w-5 h-5 animate-spin" /> Đang Xử Lý Đồng Bộ...
+                      <RefreshCw className="w-4 h-4 animate-spin" /> Đang Xử Lý Xuất Bản...
                     </>
                   ) : (
                     <>
-                      <Send className="w-5 h-5" /> Gửi Quyết Định Đồng Bộ Sang WordPress
+                      <Send className="w-4 h-4" />
+                      {targetPlatform === 'wordpress' ? 'Xuất Bản Sang WordPress' : 'Xuất Bản Sang Google Blogger'}
                     </>
                   )}
                 </button>
-
-                {publishStatusMsg && (
-                  <div className={`p-4 rounded-2xl border text-sm font-bold ${
-                    publishStatusMsg.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' :
-                    publishStatusMsg.type === 'error' ? 'bg-rose-50 border-rose-200 text-rose-900' :
-                    'bg-white border-indigo-200 text-indigo-900'
-                  }`}>
-                    {publishStatusMsg.text}
-                  </div>
-                )}
-              </div>
-
-              {/* Thông Tin SEO Meta */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-5 bg-slate-50 rounded-2xl border border-slate-200 text-xs">
-                <div>
-                  <span className="font-bold text-slate-400 uppercase tracking-wider block mb-1">Từ Khóa Chính</span>
-                  <span className="font-bold text-slate-800">{selectedArticle.focus_keyword || 'Chưa thiết lập'}</span>
-                </div>
-                <div>
-                  <span className="font-bold text-slate-400 uppercase tracking-wider block mb-1">Chuyên Mục (Category)</span>
-                  <span className="font-bold text-slate-800">{selectedArticle.category_name || 'Mặc định'}</span>
-                </div>
-                <div className="md:col-span-2">
-                  <span className="font-bold text-slate-400 uppercase tracking-wider block mb-1">Mô Tả Meta Description</span>
-                  <p className="text-slate-700 font-medium">{selectedArticle.meta_description || 'Không có'}</p>
-                </div>
-              </div>
-
-              {/* Xem Trước Nội Dung Thân Bài HTML */}
-              <div>
-                <span className="text-xs font-black uppercase tracking-wider text-slate-400 block mb-3">
-                  Nội Dung Bài Viết (Xem Trước)
-                </span>
-                <div
-                  className="p-8 border border-slate-200 rounded-3xl bg-white prose max-w-none text-base font-sans text-slate-800 space-y-4"
-                  dangerouslySetInnerHTML={{ __html: formatDemoContentHtml(selectedArticle.content_html) }}
-                />
               </div>
             </div>
           ) : (
             <div className="bg-white p-16 rounded-3xl border border-slate-200 text-center text-slate-400 font-medium space-y-2">
               <Eye className="w-12 h-12 mx-auto text-slate-300 stroke-1" />
-              <p className="text-base font-bold text-slate-600">Chọn một bài viết để xem chi tiết</p>
-              <p className="text-xs">Bấm vào bài viết bên cột trái để xem trước nội dung và đồng sang WordPress.</p>
+              <p className="text-base font-bold text-slate-600">Chọn một bài viết để chỉnh sửa</p>
+              <p className="text-xs">Bấm vào bài viết bên cột trái để mở trình soạn thảo đầy đủ.</p>
             </div>
           )}
         </div>
       </div>
+
+      {/* Modal Lịch Sử Phiên Bản */}
+      {showVersionsModal && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white max-w-2xl w-full rounded-3xl border border-slate-200 shadow-2xl p-6 space-y-4 max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
+                <History className="w-5 h-5 text-indigo-600" /> Lịch Sử Phiên Bản #{selectedArticle?.id}
+              </h3>
+              <button onClick={() => setShowVersionsModal(false)} className="p-1 text-slate-400 hover:text-slate-600 rounded">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+              {versions.length === 0 ? (
+                <div className="p-8 text-center text-slate-400 font-medium text-xs">
+                  Chưa có lịch sử phiên bản nào được ghi nhận.
+                </div>
+              ) : (
+                versions.map((v) => (
+                  <div key={v.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 bg-indigo-100 text-indigo-800 font-black rounded-md text-[10px]">
+                          Phiên bản v{v.version_number}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {new Date(v.created_at).toLocaleString('vi-VN')}
+                        </span>
+                      </div>
+                      <h4 className="font-bold text-xs text-slate-900 mt-1">{v.title}</h4>
+                      {v.change_summary && (
+                        <p className="text-[11px] text-slate-500 mt-0.5">{v.change_summary}</p>
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => handleRestoreVersion(v.id)}
+                      className="py-2 px-3 bg-white hover:bg-indigo-50 text-indigo-600 border border-slate-200 hover:border-indigo-200 font-bold rounded-xl text-xs flex items-center gap-1 shrink-0 transition"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Phục Hồi
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex justify-end">
+              <button
+                onClick={() => setShowVersionsModal(false)}
+                className="py-2 px-5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

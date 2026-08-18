@@ -6,6 +6,7 @@ from enum import Enum
 
 class CMSType(str, Enum):
     WORDPRESS = "wordpress"
+    BLOGGER = "blogger"
     WEBFLOW = "webflow"
     CUSTOM = "custom"
 
@@ -87,6 +88,16 @@ class PublishMode(str, Enum):
     PENDING_REVIEW = "pending_review"
 
 
+class SyncStatus(str, Enum):
+    LOCAL_ONLY = "local_only"
+    SYNCED = "synced"
+    PENDING_SYNC = "pending_sync"
+    LOCAL_CHANGED = "local_changed"
+    REMOTE_CHANGED = "remote_changed"
+    CONFLICT = "conflict"
+    ERROR = "error"
+
+
 class PublishStatus(str, Enum):
     PENDING = "pending"
     IN_PROGRESS = "in_progress"
@@ -113,13 +124,21 @@ class Project(SQLModel, table=True):
     cms_type: CMSType = Field(default=CMSType.WORDPRESS)
     cms_credentials: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     description: Optional[str] = None
+    primary_domain: Optional[str] = None
+    is_pinned: bool = Field(default=False)
+    health_status: str = Field(default="healthy")
+    health_checked_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
 
     user: User = Relationship(back_populates="projects")
     batches: List["Batch"] = Relationship(back_populates="project")
     jobs: List["Job"] = Relationship(back_populates="project")
     articles: List["Article"] = Relationship(back_populates="project")
+    products: List["Product"] = Relationship(back_populates="project")
+    categories: List["Category"] = Relationship(back_populates="project")
     wordpress_sites: List["WordPressSite"] = Relationship(back_populates="project")
+    blogger_sites: List["BloggerSite"] = Relationship(back_populates="project")
     sources: List["Source"] = Relationship(back_populates="project")
     posts: List["Post"] = Relationship(back_populates="project")
     schedules: List["Schedule"] = Relationship(back_populates="project")
@@ -225,6 +244,11 @@ class Job(SQLModel, table=True):
 
     source_type: JobSourceType
     source_value: str
+    content_type: str = Field(default="post")
+    sync_status: str = Field(default="local_only")
+    remote_id: Optional[str] = None
+    remote_url: Optional[str] = None
+    last_synced_at: Optional[datetime] = None
     title_hint: Optional[str] = None
     language: str = Field(default="vi")
     tone: str = Field(default="professional")
@@ -281,6 +305,11 @@ class Article(SQLModel, table=True):
 
     source_type: JobSourceType
     source_value: str
+    content_type: str = Field(default="post")
+    sync_status: str = Field(default="local_only")
+    remote_id: Optional[str] = None
+    remote_url: Optional[str] = None
+    last_synced_at: Optional[datetime] = None
 
     title: str
     slug: str
@@ -349,11 +378,34 @@ class WordPressSite(SQLModel, table=True):
     publish_targets: List["PublishTarget"] = Relationship(back_populates="wordpress_site")
 
 
+class BloggerSite(SQLModel, table=True):
+    __tablename__ = "blogger_sites"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="projects.id")
+    name: str
+    blog_id: str
+    blog_url: str
+    auth_mode: str = Field(default="api_key")
+    encrypted_api_key: Optional[str] = None
+    encrypted_credentials_json: Optional[str] = None
+    default_labels: Optional[str] = None
+    is_active: bool = Field(default=True)
+    is_verified: bool = Field(default=False)
+    last_synced_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+    project: Project = Relationship(back_populates="blogger_sites")
+    publish_targets: List["PublishTarget"] = Relationship(back_populates="blogger_site")
+
+
 class PublishTarget(SQLModel, table=True):
     __tablename__ = "publish_targets"
     id: Optional[int] = Field(default=None, primary_key=True)
     article_id: int = Field(foreign_key="articles.id")
-    wordpress_site_id: int = Field(foreign_key="wordpress_sites.id")
+    wordpress_site_id: Optional[int] = Field(default=None, foreign_key="wordpress_sites.id")
+    blogger_site_id: Optional[int] = Field(default=None, foreign_key="blogger_sites.id")
+    cms_type: str = Field(default="wordpress")
+    published_blogger_post_id: Optional[str] = None
 
     publish_mode: PublishMode = Field(default=PublishMode.DRAFT)
     status: PublishStatus = Field(default=PublishStatus.PENDING)
@@ -367,7 +419,8 @@ class PublishTarget(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
     article: Article = Relationship(back_populates="publish_targets")
-    wordpress_site: WordPressSite = Relationship(back_populates="publish_targets")
+    wordpress_site: Optional[WordPressSite] = Relationship(back_populates="publish_targets")
+    blogger_site: Optional[BloggerSite] = Relationship(back_populates="publish_targets")
 
 
 class AIRunAudit(SQLModel, table=True):
@@ -391,3 +444,44 @@ class AppSettings(SQLModel, table=True):
     key: str = Field(unique=True, index=True)
     value_json: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class Product(SQLModel, table=True):
+    __tablename__ = "products"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="projects.id")
+    name: str
+    slug: str
+    sku: Optional[str] = None
+    short_description_html: Optional[str] = Field(default=None, sa_column=Column(Text))
+    description_html: Optional[str] = Field(default=None, sa_column=Column(Text))
+    regular_price: Optional[float] = None
+    sale_price: Optional[float] = None
+    currency: str = Field(default="VND")
+    stock_status: str = Field(default="instock")
+    stock_quantity: Optional[int] = None
+    category_name: Optional[str] = None
+    tags_json: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    featured_media_id: Optional[int] = Field(default=None, foreign_key="media_assets.id")
+    gallery_json: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    status: str = Field(default="draft")
+    sync_status: str = Field(default="local_only")
+    remote_id: Optional[str] = None
+    remote_url: Optional[str] = None
+    last_synced_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    project: Project = Relationship(back_populates="products")
+
+class Category(SQLModel, table=True):
+    __tablename__ = "categories"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="projects.id")
+    name: str
+    slug: str
+    description: Optional[str] = None
+    parent_id: Optional[int] = None
+    type: str = Field(default="post")
+    remote_id: Optional[str] = None
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    project: Project = Relationship(back_populates="categories")

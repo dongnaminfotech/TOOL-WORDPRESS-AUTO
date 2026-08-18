@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { Sparkles, Globe, ListFilter, Link as LinkIcon, Search, CheckCircle2 } from 'lucide-react'
+import { Sparkles, Globe, ListFilter, Link as LinkIcon, Search, CheckCircle2, BookOpen } from 'lucide-react'
 
 const getApiBase = () => {
   if (typeof window !== 'undefined') {
@@ -12,17 +12,14 @@ const getApiBase = () => {
   return 'http://127.0.0.1:8000/api/v1'
 }
 
-interface WordPressSite {
+interface Project {
   id: number
-  project_id: number
   name: string
-  site_url: string
-  is_verified: boolean
 }
 
 export default function CreateContentPage() {
   const [activeTab, setActiveTab] = useState<'keyword' | 'title' | 'url'>('keyword')
-  const [sites, setSites] = useState<WordPressSite[]>([])
+  const [projects, setProjects] = useState<Project[]>([])
   const [selectedProjectId, setSelectedProjectId] = useState<string>('1')
 
   const [titleList, setTitleList] = useState('')
@@ -38,22 +35,22 @@ export default function CreateContentPage() {
   const [isSuccessQueued, setIsSuccessQueued] = useState(false)
 
   useEffect(() => {
-    const fetchSites = async () => {
+    const fetchProjects = async () => {
       try {
         const API_BASE = getApiBase()
-        const res = await fetch(`${API_BASE}/wordpress-sites/`)
+        const res = await fetch(`${API_BASE}/projects/`)
         if (res.ok) {
           const data = await res.json()
-          setSites(data)
+          setProjects(data)
           if (data.length > 0) {
-            setSelectedProjectId(String(data[0].project_id))
+            setSelectedProjectId(String(data[0].id))
           }
         }
       } catch (err) {
-        console.error('Error fetching wordpress sites:', err)
+        console.error('Error fetching projects:', err)
       }
     }
-    fetchSites()
+    fetchProjects()
   }, [])
 
   const handleSearchKeywordTopics = async () => {
@@ -86,7 +83,7 @@ export default function CreateContentPage() {
         setSuggestedTopics(data.topics)
         const topicTitles = data.topics.map((t: any) => t.title || t)
         setSelectedTopics(topicTitles)
-        setStatusMsg(`Đã tìm thấy ${data.topics.length} chủ đề HOT chuẩn SEO! Bạn có thể chọn từng bài hoặc giữ tất cả rồi bấm Bắt đầu Viết Bài.`)
+        setStatusMsg(`Đã tìm thấy ${data.topics.length} chủ đề HOT chuẩn SEO! Bạn có thể chọn từng bài hoặc giữ tất cả rồi bấm Bắt Đầu Viết Bài.`)
       } else {
         setStatusMsg(`Lỗi tìm chủ đề: ${data.detail || 'Không thể lấy dữ liệu AI'}`)
       }
@@ -137,14 +134,18 @@ export default function CreateContentPage() {
         }
         endpoint = `${API_BASE}/jobs/url`
         bodyData.url = urlInput.trim()
-      } else {
-        endpoint = `${API_BASE}/jobs/keyword`
+      } else if (activeTab === 'keyword') {
         if (selectedTopics.length === 0) {
-          setStatusMsg('Vui lòng chọn ít nhất 1 chủ đề trước khi bắt đầu viết bài!')
-          return
+          if (!keywordInput.trim()) {
+            setStatusMsg('Vui lòng nhập từ khóa hoặc tìm chủ đề trước khi bắt đầu!')
+            return
+          }
+          endpoint = `${API_BASE}/jobs/keyword`
+          bodyData.keyword = keywordInput.trim()
+        } else {
+          endpoint = `${API_BASE}/jobs/title-batch`
+          bodyData.titles = selectedTopics
         }
-        bodyData.keyword = keywordInput.trim()
-        bodyData.selected_topics = selectedTopics
       }
 
       const res = await fetch(endpoint, {
@@ -153,133 +154,113 @@ export default function CreateContentPage() {
         body: JSON.stringify(bodyData),
       })
 
+      const data = await res.json()
       if (res.ok) {
         setIsSuccessQueued(true)
-        setStatusMsg('Bài viết đã được đưa vào hàng chờ tự động! Bấm Hàng chờ & Tiến độ để xem quá trình xử lý.')
+        setStatusMsg(`Đã tạo thành công hàng chờ xử lý bài viết tự động (Mã Batch #${data.batch_id || data.job_id || 'OK'})!`)
+        if (activeTab === 'title') setTitleList('')
+        if (activeTab === 'url') setUrlInput('')
       } else {
-        const err = await res.json()
-        setStatusMsg(`Lỗi: ${err.detail || 'Khởi tạo không thành công'}`)
+        setStatusMsg(`Lỗi: ${data.detail || 'Không thể bắt đầu tiến trình'}`)
       }
     } catch (err: any) {
-      setStatusMsg(`Lỗi kết nối mạng: ${err.message}`)
+      setStatusMsg(`Lỗi kết nối máy chủ: ${err.message}`)
     }
   }
 
   return (
-    <div className="p-8 w-full max-w-5xl mx-auto space-y-8">
+    <div className="max-w-4xl mx-auto space-y-8">
+      {/* Header */}
       <div>
         <h1 className="text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-          <Sparkles className="w-8 h-8 text-indigo-600" />
-          Tạo Bài Viết Tự Động Với AI
+          <Sparkles className="w-8 h-8 text-indigo-600" /> Tạo Bài Viết AI Chuẩn SEO
         </h1>
-        <p className="text-slate-500 mt-1">
-          Chọn Dự Án / Website WordPress mục tiêu và chọn phương thức tạo nội dung phù hợp.
+        <p className="text-slate-500 font-medium text-sm mt-1">
+          Hỗ trợ 3 phương thức: Nghiên cứu từ khóa HOT, Nhập hàng loạt tiêu đề, hoặc Cào & Viết lại từ đường dẫn URL.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
-        {/* Chọn Dự Án / Website WordPress */}
-        <div className="p-6 bg-indigo-50/50 rounded-2xl border border-indigo-100 space-y-3">
-          <label className="block text-xs font-black uppercase text-indigo-950 tracking-wider flex items-center gap-2">
-            <Globe className="w-4 h-4 text-indigo-600" />
-            Chọn Dự Án / Website WordPress Cần Viết Bài
+      {/* Main Card Form */}
+      <form onSubmit={handleSubmit} className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6">
+        {/* Chọn Dự Án / Website */}
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-2">
+            Thuộc Dự Án / Website Đích
           </label>
-          {sites.length === 0 ? (
-            <div className="flex items-center justify-between text-sm text-slate-600 bg-white p-4 rounded-xl border">
-              <span>Chưa cấu hình website WordPress nào. Bài viết sẽ thuộc dự án mặc định.</span>
-              <Link href="/wordpress-sites" className="font-bold text-indigo-600 hover:underline">
-                + Thêm Website WordPress
-              </Link>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {sites.map((site) => (
-                <div
-                  key={site.id}
-                  onClick={() => setSelectedProjectId(String(site.project_id))}
-                  className={`p-4 rounded-2xl border cursor-pointer transition flex items-center justify-between ${
-                    selectedProjectId === String(site.project_id)
-                      ? 'border-indigo-600 bg-white shadow-md shadow-indigo-100 ring-2 ring-indigo-500'
-                      : 'border-slate-200 bg-white/70 hover:bg-white'
-                  }`}
-                >
-                  <div>
-                    <h4 className="font-black text-slate-900 text-sm">{site.name}</h4>
-                    <p className="text-xs text-slate-500 font-mono mt-0.5">{site.site_url}</p>
-                  </div>
-                  {selectedProjectId === String(site.project_id) && (
-                    <CheckCircle2 className="w-5 h-5 text-indigo-600" />
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+          <select
+            value={selectedProjectId}
+            onChange={(e) => setSelectedProjectId(e.target.value)}
+            className="w-full px-4 py-3 border border-slate-200 rounded-2xl text-sm font-bold bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500"
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                Dự Án #{p.id} - {p.name}
+              </option>
+            ))}
+          </select>
         </div>
 
-        {/* Tab Phương Thức Tạo Bài */}
-        <div className="flex bg-slate-100 p-1.5 rounded-2xl space-x-1">
+        {/* 3 Tabs Lựa Chọn */}
+        <div className="grid grid-cols-3 gap-3 p-1.5 bg-slate-100 rounded-2xl">
           <button
             type="button"
             onClick={() => setActiveTab('keyword')}
-            className={`flex-1 py-3 text-sm font-bold rounded-xl transition flex items-center justify-center gap-2 ${
+            className={`py-3 text-xs font-black rounded-xl transition flex items-center justify-center gap-2 ${
               activeTab === 'keyword' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Search className="w-4 h-4" /> Nghiên Cứu Từ Khóa (Hot SEO)
+            <Search className="w-4 h-4" /> 1. Từ Khóa Hot
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('title')}
-            className={`flex-1 py-3 text-sm font-bold rounded-xl transition flex items-center justify-center gap-2 ${
+            className={`py-3 text-xs font-black rounded-xl transition flex items-center justify-center gap-2 ${
               activeTab === 'title' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <ListFilter className="w-4 h-4" /> Danh Sách Tiêu Đề
+            <ListFilter className="w-4 h-4" /> 2. Danh Sách Tiêu Đề
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('url')}
-            className={`flex-1 py-3 text-sm font-bold rounded-xl transition flex items-center justify-center gap-2 ${
+            className={`py-3 text-xs font-black rounded-xl transition flex items-center justify-center gap-2 ${
               activeTab === 'url' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <LinkIcon className="w-4 h-4" /> Dẫn Link Bài Viết (URL)
+            <LinkIcon className="w-4 h-4" /> 3. Đường Dẫn URL
           </button>
         </div>
 
-        {/* Nội dung Tab 1: Keyword */}
+        {/* Tab 1: Keyword */}
         {activeTab === 'keyword' && (
           <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-black uppercase text-slate-500 tracking-wider mb-2">
-                Từ Khóa Chính Cần Viết Bài
-              </label>
-              <div className="flex gap-3">
-                <input
-                  type="text"
-                  value={keywordInput}
-                  onChange={(e) => setKeywordInput(e.target.value)}
-                  placeholder="VD: thành lập công ty bình dương, thiết kế web wordpress..."
-                  className="flex-1 px-4 py-3 border border-slate-200 rounded-2xl font-bold text-slate-900 text-sm focus:ring-2 focus:ring-indigo-500"
-                />
-                <button
-                  type="button"
-                  onClick={handleSearchKeywordTopics}
-                  disabled={isSearchingTopics}
-                  className="px-6 py-3 bg-slate-900 text-white font-bold rounded-2xl hover:bg-slate-800 transition text-sm flex items-center gap-2 shadow-lg shadow-slate-200"
-                >
-                  <Search className="w-4 h-4" />
-                  {isSearchingTopics ? 'Đang Tìm Chủ Đề...' : 'Tìm Kiếm Chủ Đề Hot (SEO)'}
-                </button>
-              </div>
+            <label className="block text-xs font-black uppercase text-slate-500 tracking-wider">
+              Nhập Từ Khóa Mục Tiêu Để AI Nghiên Cứu Chủ Đề
+            </label>
+            <div className="flex gap-3">
+              <input
+                type="text"
+                value={keywordInput}
+                onChange={(e) => setKeywordInput(e.target.value)}
+                placeholder="Ví dụ: máy lọc nước công nghiệp, thiết kế web wordpress, bí quyết seo top..."
+                className="flex-1 px-4 py-3 border border-slate-200 rounded-2xl text-sm font-medium text-slate-900 focus:ring-2 focus:ring-indigo-500"
+              />
+              <button
+                type="button"
+                onClick={handleSearchKeywordTopics}
+                disabled={isSearchingTopics}
+                className="px-6 py-3 bg-slate-900 text-white text-xs font-black rounded-2xl hover:bg-slate-800 transition flex items-center gap-2 whitespace-nowrap"
+              >
+                <Search className="w-4 h-4" />
+                {isSearchingTopics ? 'Đang Phân Tích...' : 'Tìm 10 Chủ Đề'}
+              </button>
             </div>
 
-            {/* Danh Sách Chủ Đề AI Đã Gợi Ý */}
             {suggestedTopics.length > 0 && (
-              <div className="p-6 border border-slate-200 rounded-3xl bg-slate-50/50 space-y-4">
-                <div className="flex items-center justify-between border-b pb-3">
-                  <span className="font-black text-sm text-slate-900">
-                    Danh Sách Chủ Đề Gợi Ý ({suggestedTopics.length} Bài Viết Chuẩn SEO)
+              <div className="mt-4 p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black uppercase tracking-wider text-slate-700">
+                    Đã chọn {selectedTopics.length}/{suggestedTopics.length} chủ đề để viết bài
                   </span>
                   <button
                     type="button"
@@ -312,7 +293,7 @@ export default function CreateContentPage() {
                           <p className="font-bold text-sm text-slate-900">{titleText}</p>
                           {topicItem.search_intent && (
                             <p className="text-xs text-slate-500 mt-1">
-                              Ý định tìm kiếm: {topicItem.search_intent} • Độ dài: {topicItem.estimated_words || 1200} từ
+                              Ý định tìm kiếm: {topicItem.search_intent} • Độ dài dự kiến: {topicItem.estimated_words || 1200} từ
                             </p>
                           )}
                         </div>
@@ -325,7 +306,7 @@ export default function CreateContentPage() {
           </div>
         )}
 
-        {/* Nội dung Tab 2: Title List */}
+        {/* Tab 2: Title List */}
         {activeTab === 'title' && (
           <div>
             <label className="block text-xs font-black uppercase text-slate-500 tracking-wider mb-2">
@@ -341,7 +322,7 @@ export default function CreateContentPage() {
           </div>
         )}
 
-        {/* Nội dung Tab 3: URL */}
+        {/* Tab 3: URL */}
         {activeTab === 'url' && (
           <div>
             <label className="block text-xs font-black uppercase text-slate-500 tracking-wider mb-2">
