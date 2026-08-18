@@ -4,13 +4,25 @@ from typing import List, Optional, Union
 from pydantic import AnyHttpUrl, validator
 from pydantic_settings import BaseSettings
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-ENV_FILE = BASE_DIR / ".env" if (BASE_DIR / ".env").exists() else Path(".env")
+CORE_DIR = Path(__file__).resolve().parent
+APP_DIR = CORE_DIR.parent
+BACKEND_DIR = APP_DIR.parent
+ROOT_DIR = BACKEND_DIR.parent
+
+STORAGE_DIR = ROOT_DIR / "storage"
+STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+(STORAGE_DIR / "images").mkdir(parents=True, exist_ok=True)
+
+ENV_FILE = ROOT_DIR / ".env" if (ROOT_DIR / ".env").exists() else BACKEND_DIR / ".env"
 
 class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     PROJECT_NAME: str = "AI Auto-Blogging Engine & Multi-Project Content CRM"
     
+    ROOT_DIR: Path = ROOT_DIR
+    BACKEND_DIR: Path = BACKEND_DIR
+    STORAGE_DIR: Path = STORAGE_DIR
+
     # CORS
     BACKEND_CORS_ORIGINS: List[AnyHttpUrl] = ["http://localhost:3000"]
 

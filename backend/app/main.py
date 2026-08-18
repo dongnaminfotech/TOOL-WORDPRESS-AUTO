@@ -25,9 +25,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-STORAGE_PATH = BASE_DIR / "storage"
+# Unified storage path mount
+STORAGE_PATH = settings.STORAGE_DIR
 STORAGE_PATH.mkdir(parents=True, exist_ok=True)
+(STORAGE_PATH / "images").mkdir(parents=True, exist_ok=True)
 
 app.mount("/storage", StaticFiles(directory=str(STORAGE_PATH)), name="storage")
 
@@ -36,4 +37,3 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 @app.get("/")
 def root():
     return {"message": "Welcome to the AI Auto-Blogging Engine API"}
-

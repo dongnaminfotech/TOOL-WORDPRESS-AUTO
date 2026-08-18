@@ -14,8 +14,11 @@ from sqlmodel import Session
 
 from app.db.models import AIProvider, AIRunAudit, MediaAsset
 from app.core.security import decrypt_data
+from app.core.config import settings
 
-STORAGE_BASE_DIR = Path("storage/images")
+# Unified storage directory pointing to project root storage/images
+STORAGE_BASE_DIR = settings.STORAGE_DIR / "images"
+STORAGE_BASE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class AIServiceError(Exception):
@@ -24,11 +27,11 @@ class AIServiceError(Exception):
 
 def clean_json_response(raw_text: str) -> str:
     text = raw_text.strip()
-    if text.startswith("`json"):
+    if text.startswith("```json"):
         text = text[7:]
-    elif text.startswith("`"):
+    elif text.startswith("```"):
         text = text[3:]
-    if text.endswith("`"):
+    if text.endswith("```"):
         text = text[:-3]
     return text.strip()
 
