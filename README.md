@@ -2,6 +2,19 @@
 
 An automated content generation and publishing system that turns RSS feeds and News APIs into SEO-optimized blog posts using AI.
 
+## Giới thiệu (Tiếng Việt)
+
+Đây là hệ thống tự động tạo và đăng bài lên WordPress bằng AI — lấy nội dung từ RSS/News API, viết lại bằng OpenAI/Gemini, tối ưu SEO (tiêu đề, meta, cấu trúc H1-H3), quản lý ảnh và lên lịch đăng tự động lên WordPress/Webflow/webhook.
+
+Nếu công cụ hữu ích, hãy Star repo và Fork repo này để tự deploy một bản cho riêng bạn.
+
+## Fork & tự deploy
+
+1. Bấm Fork ở góc phải trên GitHub để tạo bản sao về tài khoản của bạn.
+2. Clone bản fork về máy.
+3. Copy `.env.example` thành `.env` và điền API key OpenAI/Gemini.
+4. Chạy `docker-compose up --build`.
+
 ## Features
 
 - **RSS & News API Ingestion**: Automatically fetch the latest articles from your favorite sources.
@@ -37,34 +50,24 @@ An automated content generation and publishing system that turns RSS feeds and N
 
 See [.env](.env) for the required configuration.
 
-
-
 ## Project Structure
 
 - `backend/`: FastAPI application, database models, and Celery tasks.
 - `frontend/`: Next.js dashboard for managing projects and sources.
 - `infrastructure/`: Additional configuration for deployment.
 
-
 ## License
 
-This project is open-source and available for the community.
+Dự án này được phát hành theo giấy phép MIT — xem [LICENSE](LICENSE) để biết chi tiết.
 
 ## Screenshots
 
 <img width="1917" height="862" alt="image" src="https://github.com/user-attachments/assets/154c6742-a1ba-4083-a5c0-4fea696050ed" />
 
-
 <img width="1900" height="840" alt="image" src="https://github.com/user-attachments/assets/fe9ccec5-92d3-4cfb-8276-517175ecdc65" />
-
 
 <img width="1505" height="642" alt="image" src="https://github.com/user-attachments/assets/176aae58-a28b-4900-9d4d-de3d1de5e7dc" />
 
-
 <img width="1887" height="850" alt="image" src="https://github.com/user-attachments/assets/f0687729-27dc-446d-a2c7-79573cdb5693" />
 
-
 <img width="1532" height="807" alt="image" src="https://github.com/user-attachments/assets/7c5a2afd-15aa-4604-b73a-9b473d52075f" />
-
-
-
